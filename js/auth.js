@@ -40,55 +40,70 @@ async function exchangeStoredPin(username, pin) {
 }
 
 async function doLogin() {
-  const u = v('l-user'), p = v('l-pin');
+  if (S._loginBusy) return;
+  const errEl  = $('l-err');
+  const btn    = $('l-submit');
+  const label  = $('l-submit-label');
+  if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+  S._loginBusy = true;
+  if (btn) btn.disabled = true;
+  if (label) label.textContent = 'Signing in…';
 
-  let user = null;
-  let serverErr = '';
-  // True only when the SERVER accepted the credentials and returned a token.
-  // That proof is what authorises deleting the PIN from storage.
-  let gotToken = false;
+  try {
+    const u = v('l-user'), p = v('l-pin');
 
-  // Always fetch from server for fresh permissions
-  if (S.sheetsUrl) {
-    const res = await gasPost({ action: 'login', username: u, pin: p });
-    if (res.ok && res.user) {
-      user = res.user;
-      if (res.token) { localStorage.setItem('aks_token', res.token); gotToken = true; }
-      // Signed 30-day credential for reading the snapshot — not a session
-      // token, and never readable from JavaScript on the Worker side.
-      storeSnapshotToken(res.snapshotToken);
-    } else if (res && res.error) {
-      // Transport failures fall through to the local-match fallback below, so
-      // they must not be worded like a credentials error.
-      serverErr = res.transport ? "Couldn't reach the server — check your connection and try again." : res.error;
+    let user = null;
+    let serverErr = '';
+    // True only when the SERVER accepted the credentials and returned a token.
+    // That proof is what authorises deleting the PIN from storage.
+    let gotToken = false;
+
+    // Always fetch from server for fresh permissions
+    if (S.sheetsUrl) {
+      const res = await gasPost({ action: 'login', username: u, pin: p });
+      if (res.ok && res.user) {
+        user = res.user;
+        if (res.token) { localStorage.setItem('aks_token', res.token); gotToken = true; }
+        // Signed 30-day credential for reading the snapshot — not a session
+        // token, and never readable from JavaScript on the Worker side.
+        storeSnapshotToken(res.snapshotToken);
+      } else if (res && res.error) {
+        // Transport failures fall through to the local-match fallback below, so
+        // they must not be worded like a credentials error.
+        serverErr = res.transport ? "Couldn't reach the server — check your connection and try again." : res.error;
+      }
     }
+
+    // Fallback: local match if server unavailable
+    if (!user) {
+      user = S.users.find(x => x.username === u && x.pin === p);
+    }
+
+    if (!user) {
+      // Keep the error on screen until the next attempt — the old 3-second
+      // auto-hide made a failed sign-in look like nothing had happened.
+      if (errEl) { errEl.textContent = serverErr || 'Invalid username or PIN'; errEl.style.display = 'block'; }
+      return;
+    }
+
+    // Merge into S.users and save
+    const idx = S.users.findIndex(x => x.id === user.id);
+    if (idx >= 0) S.users[idx] = user;
+    else S.users.push(user);
+    saveUsers();
+
+    localStorage.setItem('aks_user', user.username);
+    // Delete the PIN as soon as the server has confirmed us with a token. A local
+    // match — the server was unreachable — keeps it, because that PIN is the only
+    // credential that can mint a token on the next boot; dropping it there would
+    // strand the device with nothing to authenticate with later.
+    localStorage.setItem('aks_cu', JSON.stringify(gotToken ? stripPin(user) : user));
+    completeLogin(user);
+  } finally {
+    S._loginBusy = false;
+    if (btn) btn.disabled = false;
+    if (label) label.textContent = 'Sign in';
   }
-
-  // Fallback: local match if server unavailable
-  if (!user) {
-    user = S.users.find(x => x.username === u && x.pin === p);
-  }
-
-  if (!user) {
-    $('l-err').textContent = serverErr || 'Invalid username or PIN';
-    $('l-err').style.display = 'block';
-    setTimeout(() => $('l-err').style.display = 'none', 3000);
-    return;
-  }
-
-  // Merge into S.users and save
-  const idx = S.users.findIndex(x => x.id === user.id);
-  if (idx >= 0) S.users[idx] = user;
-  else S.users.push(user);
-  saveUsers();
-
-  localStorage.setItem('aks_user', user.username);
-  // Delete the PIN as soon as the server has confirmed us with a token. A local
-  // match — the server was unreachable — keeps it, because that PIN is the only
-  // credential that can mint a token on the next boot; dropping it there would
-  // strand the device with nothing to authenticate with later.
-  localStorage.setItem('aks_cu', JSON.stringify(gotToken ? stripPin(user) : user));
-  completeLogin(user);
 }
 
 function completeLogin(user) {

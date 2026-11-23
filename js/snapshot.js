@@ -359,7 +359,7 @@ function renderDataAsOf() {
   if (!S.snapshotAt) { el.style.display = 'none'; return; }
   el.style.display = '';
   el.className = 'data-asof ' + (ageMinutes(S.snapshotAt) > 15 ? 'asof-stale' : 'asof-ok');
-  el.textContent = ageMinutes(S.snapshotAt) < 2 ? '✓ Live'
+  el.textContent = ageMinutes(S.snapshotAt) < 2 ? 'Updated just now'
     : 'Data as of ' + fmtClock(S.snapshotAt) + ', ' + ageMinutes(S.snapshotAt) + ' min old';
 }
 

@@ -288,7 +288,7 @@ async function fetchLoansFromSheets(force) {
 // the sheet really is empty — instead of always claiming "Fetching…".
 function loansEmptyMsg() {
   const busy = S._loadingLoans || _fullLoadP || _fullLoadRetryTimer;
-  if (busy) return '<div class="emi-col-empty">Fetching from Sheets…</div>';
+  if (busy) return '<div class="emi-col-empty loading-skeleton"><span></span><span></span><span></span>Fetching from Sheets…</div>';
   if (!S._fullLoaded) return '<div class="emi-col-empty">Couldn\'t load loans — tap ↻ Refresh to retry.</div>';
   return '<div class="emi-col-empty">No loans</div>';
 }
@@ -812,9 +812,10 @@ async function toggleLockApp() {
     || (S.loans && S.loans.find(l => l.loanId === loanId));
   const currentlyRemoved = !!(loan && loan.lockRemoved);
   const target = !currentlyRemoved;
-  if (!confirm(target
+  if (!await appConfirm(target
     ? 'Mark lock app as removed for loan ' + loanId + '?'
-    : 'Restore app lock for loan ' + loanId + '?')) return;
+    : 'Restore app lock for loan ' + loanId + '?',
+    { title: 'Lock app', ok: target ? 'Mark removed' : 'Restore', danger: target })) return;
   showLoader();
   try {
     const res = await gasPost({ action: 'setLockRemoved', loanId, removed: target });
@@ -1890,10 +1891,11 @@ async function submitOverviewEmi() {
       return;
     }
     amt = Math.round((grossAmt - recovery) * 100) / 100;
-    if (!confirm('Mobile Jabt resale — recovery charge\n\n' +
+    if (!await appConfirm('Mobile Jabt resale — recovery charge\n\n' +
         'Amount entered: ' + fmtAmt(grossAmt) + '\n' +
         'Recovery charge: −' + fmtAmt(recovery) + '\n' +
-        'EMI to be logged: ' + fmtAmt(amt) + '\n\nContinue?')) return;
+        'EMI to be logged: ' + fmtAmt(amt) + '\n\nContinue?',
+        { title: 'Confirm recovery charge', ok: 'Continue' })) return;
   }
 
   // Warn if scheduled date is far in the future
@@ -1906,7 +1908,8 @@ async function submitOverviewEmi() {
       const td = new Date(); td.setHours(0,0,0,0);
       const diff = Math.round((sd - td) / (1000*60*60*24));
       if (diff > 10) {
-        if (!confirm('Scheduled date for EMI ' + nextNum + ' is ' + diff + ' days from now. Are you sure?')) return;
+        if (!await appConfirm('Scheduled date for EMI ' + nextNum + ' is ' + diff + ' days from now. Are you sure?',
+          { title: 'Check scheduled date', ok: 'Continue' })) return;
       }
     }
   }
@@ -1922,7 +1925,8 @@ async function submitOverviewEmi() {
     if (multiCount < 2) { showAlert('Please enter how many EMIs this amount covers (minimum 2).', 'e'); return; }
     if (multiCount > remaining) { showAlert('This loan has only ' + remaining + ' EMI(s) remaining.', 'e'); return; }
     if (Math.abs(amt - stdEmi * multiCount) > 1) {
-      if (!confirm(fmtAmt(amt) + ' will be split as ' + fmtAmt(stdEmi) + ' per EMI across ' + multiCount + ' EMIs. Continue?')) return;
+      if (!await appConfirm(fmtAmt(amt) + ' will be split as ' + fmtAmt(stdEmi) + ' per EMI across ' + multiCount + ' EMIs. Continue?',
+        { title: 'Confirm EMI split', ok: 'Continue' })) return;
     }
     reason = 'Multiple EMI Payment (' + multiCount + ')';
   } else if (Math.abs(amt - stdEmi) > 1 && !reason) {
@@ -1936,9 +1940,10 @@ async function submitOverviewEmi() {
   if (multiCount === 0 && stdEmi > 0 && alreadyApproved > 0
       && alreadyApproved + amt > stdEmi + 1) {
     const total = alreadyApproved + amt;
-    if (!confirm(fmtAmt(alreadyApproved) + ' is already received for EMI ' + nextNum +
+    if (!await appConfirm(fmtAmt(alreadyApproved) + ' is already received for EMI ' + nextNum +
         '. Adding ' + fmtAmt(amt) + ' would total ' + fmtAmt(total) +
-        ' against a standard EMI of ' + fmtAmt(stdEmi) + '. Continue?')) return;
+        ' against a standard EMI of ' + fmtAmt(stdEmi) + '. Continue?',
+        { title: 'Check for overpayment', ok: 'Continue' })) return;
   }
   const numReceived = loan.numReceivedEmi || 0;
   const emiNum       = numReceived + 1;
@@ -2272,16 +2277,18 @@ async function submitMobileJabt() {
     if (recEl) recEl.focus();
     return;
   }
-  if (recoveryCharge > resalePrice && !confirm(
+  if (recoveryCharge > resalePrice && !await appConfirm(
       'Recovery charge ' + fmtAmt(recoveryCharge) + ' is higher than the resale price ' +
-      fmtAmt(resalePrice) + '. The net EMI will be lower than the recovery charge. Continue?')) return;
+      fmtAmt(resalePrice) + '. The net EMI will be lower than the recovery charge. Continue?',
+      { title: 'Check recovery charge', ok: 'Continue' })) return;
   if (!flipkartLink) {
     showAlert('Enter the Flipkart link.', 'e');
     if (linkEl) linkEl.focus();
     return;
   }
   if (!/^https?:\/\//i.test(flipkartLink)) flipkartLink = 'https://' + flipkartLink;
-  if (!confirm('Confirm marking this loan as Mobile Jabt (device seized, no further action)?')) return;
+  if (!await appConfirm('Confirm marking this loan as Mobile Jabt (device seized, no further action)?',
+    { title: 'Mobile Jabt', ok: 'Mark as Mobile Jabt', danger: true })) return;
   closeMobileJabtForm();
   closeRevisedDateForm();
   showLoader();

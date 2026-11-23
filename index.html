@@ -13,7 +13,7 @@
   if (location.protocol === 'http:' || location.protocol === 'https:')
     document.write('<link rel="manifest" href="manifest.json">');
 </script>
-<link rel="stylesheet" href="css/styles.css?v=31">
+<link rel="stylesheet" href="css/styles.css?v=33">
 <style>
   #install-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:99999;align-items:center;justify-content:center}
   #install-overlay.show{display:flex}
@@ -28,7 +28,7 @@
   #install-banner .ib-install:hover{background:#3C3489}
   #install-banner .ib-dismiss{background:#f0f0f0;color:#555}
   #install-banner .ib-dismiss:hover{background:#e0e0e0}
-  #install-banner .ib-sub{font-size:11px;color:#aaa;margin-top:12px}
+  #install-banner .ib-sub{font-size:12px;color:#777;margin-top:12px}
 </style>
 </head>
 <body>
@@ -40,11 +40,12 @@
 <div id="auth-screen">
   <div class="auth-card">
     <img src="LOGO.jpeg" alt="AKS Finance" style="width:100%;max-width:200px;display:block;margin:0 auto 1rem;border-radius:12px">
-    <p style="font-size:13px;color:#888;margin-bottom:1.25rem;text-align:center">Sign in to continue</p>
-    <div style="margin-bottom:0.75rem"><label>Username</label><input id="l-user" type="text" placeholder="Username" autocomplete="off"></div>
-    <div style="margin-bottom:1rem"><label>PIN</label><input id="l-pin" type="password" placeholder="PIN" maxlength="6"></div>
-    <div id="l-err" class="alert al-e" style="display:none"></div>
-    <button class="btn btn-primary" style="width:100%" onclick="doLogin()">Sign in</button>
+    <h1 style="text-align:center">AKS Finance</h1>
+    <p style="font-size:13px;color:#666;margin-bottom:1.25rem;text-align:center">Sign in to continue</p>
+    <div style="margin-bottom:0.75rem"><label for="l-user">Username</label><input id="l-user" type="text" placeholder="Username" autocomplete="off"></div>
+    <div style="margin-bottom:1rem"><label for="l-pin">PIN</label><input id="l-pin" type="password" placeholder="PIN" maxlength="6"></div>
+    <div id="l-err" class="alert al-e" role="alert" style="display:none"></div>
+    <button class="btn btn-primary" id="l-submit" style="width:100%" onclick="doLogin()"><span id="l-submit-label">Sign in</span></button>
 
   </div>
 </div>
@@ -65,7 +66,7 @@
   <!-- "Data as of" — how old the numbers on screen are. Display only: it is
        not a button and carries no click handler. An approvals user refreshes
        the data by reloading the page. Rendered by snapshot.js -->
-  <div id="data-asof" class="data-asof" style="display:none"></div>
+  <div id="data-asof" class="data-asof" aria-live="polite" style="display:none"></div>
   <!-- Mobile bottom nav (built by buildNav, shown on mobile only) -->
   <div id="bottom-nav" style="display:none"></div>
   <div class="main">
@@ -78,12 +79,13 @@
 
         <!-- LEFT: form -->
         <div class="card" style="margin-bottom:0">
+          <div class="form-legend"><b>*</b> Required fields</div>
           <div class="fg fg-2">
             <div class="form-section">Customer details</div>
 
             <!-- Aadhaar/PAN with autocomplete — FIRST field -->
             <div id="idnum-wrap" style="position:relative">
-              <label>Aadhaar / PAN <span style="color:#A32D2D">*</span> <span style="font-size:11px;color:#888">— type to search existing customers</span></label>
+              <label>Aadhaar / PAN <span style="color:#A32D2D">*</span> <span style="font-size:12px;color:#666">— type to search existing customers</span></label>
               <input type="text" id="f-idnum" placeholder="Aadhaar or PAN" autocomplete="off" oninput="onIdNumInput();genLoanId()" required>
               <div id="idnum-dropdown" class="idnum-dd" style="display:none"></div>
               <div id="customer-loans-panel" class="idnum-dd" style="display:none"></div>
@@ -101,7 +103,7 @@
             <div><label>District</label><input type="text" id="f-district"></div>
             <div><label>Pincode</label><input type="text" id="f-pincode"></div>
             <div id="guarantor-wrap" style="position:relative">
-              <label>Guarantor name <span style="font-size:11px;color:#888">— type to search existing customers</span></label>
+              <label>Guarantor name <span style="font-size:12px;color:#666">— type to search existing customers</span></label>
               <input type="text" id="f-guarantor-name" placeholder="Search by customer name" autocomplete="off" oninput="onGuarantorInput()">
               <div id="guarantor-dropdown" class="idnum-dd" style="display:none"></div>
             </div>
@@ -118,20 +120,23 @@
             <div><label>Device amount (₹) <span style="color:#A32D2D">*</span></label><input type="number" id="f-price" placeholder="0" oninput="calcLoan()" required></div>
             <div><label>Down payment (₹) <span style="color:#A32D2D">*</span></label><input type="number" id="f-down" placeholder="0" oninput="calcLoan()" required></div>
             <div><label>Processing fee (₹) <span style="color:#A32D2D">*</span></label><input type="number" id="f-pfee" oninput="calcLoan()" required></div>
-            <div id="applock-wrap" style="display:none"><label>App lock charge (₹)</label><input type="number" id="f-applock" oninput="calcLoan()"></div>
-            <div id="lockapp-wrap" style="display:none">
-              <label>Locking App</label>
-              <select id="f-lockapp" onchange="onLockAppChange()">
-                <option>101 Locker</option><option>YOGIC Locker</option><option>ZTE Locker</option><option>Other</option><option>None</option>
-              </select>
-            </div>
-            <div id="lockapp-other-wrap" style="display:none">
-              <label>Other Locker name <span style="color:#A32D2D">*</span></label>
-              <input type="text" id="f-lockapp-other" placeholder="Enter locker name">
-            </div>
-            <div id="lockappcode-wrap" style="display:none">
-              <label>Lock App Code</label>
-              <input type="text" id="f-lockappcode" placeholder="e.g. ABC1234">
+            <div id="mobile-only-block" class="mobile-only-block fg fg-2" style="display:none;grid-column:1/-1">
+              <div id="mobile-only-label" class="mobile-only-label">Mobile only</div>
+              <div id="applock-wrap" style="display:none"><label>App lock charge (₹)</label><input type="number" id="f-applock" oninput="calcLoan()"></div>
+              <div id="lockapp-wrap" style="display:none">
+                <label>Locking App</label>
+                <select id="f-lockapp" onchange="onLockAppChange()">
+                  <option>101 Locker</option><option>YOGIC Locker</option><option>ZTE Locker</option><option>Other</option><option>None</option>
+                </select>
+              </div>
+              <div id="lockapp-other-wrap" style="display:none">
+                <label>Other Locker name <span style="color:#A32D2D">*</span></label>
+                <input type="text" id="f-lockapp-other" placeholder="Enter locker name">
+              </div>
+              <div id="lockappcode-wrap" style="display:none">
+                <label>Lock App Code</label>
+                <input type="text" id="f-lockappcode" placeholder="e.g. ABC1234">
+              </div>
             </div>
 
             <div class="form-section">Loan details</div>
@@ -144,11 +149,11 @@
               <input type="number" id="f-monthly-emi" placeholder="e.g. 2500" oninput="calcLoan()" required>
             </div>
             <div>
-              <label>Interest (₹) <span style="font-size:11px;color:#aaa">— auto-computed</span></label>
-              <input type="number" id="f-int" placeholder="auto" readonly style="background:#f5f5f3;color:#999;cursor:not-allowed">
+              <label>Interest (₹) <span style="font-size:12px;color:#666">— auto-computed</span></label>
+              <input type="number" id="f-int" placeholder="auto" readonly style="background:#F7F6FF;color:#1a1a1a;cursor:default;border-color:#E3E0F7">
             </div>
             <div>
-              <label>EMI start date <span style="color:#A32D2D">*</span> <span style="font-size:11px;color:#888">(5, 10, 15, 20, 25 only)</span></label>
+              <label>EMI start date <span style="color:#A32D2D">*</span> <span style="font-size:12px;color:#666">(5, 10, 15, 20, 25 only)</span></label>
               <input type="date" id="f-emistart" onchange="onEmiStartChange()" required>
               <div id="emistart-err" style="display:none;font-size:11px;color:#BA7517;margin-top:3px"></div>
             </div>
@@ -166,6 +171,7 @@
           <!-- Summary box -->
           <div class="calc-box" id="calc-preview" style="display:none;margin-top:0.75rem">
             <div style="font-size:11px;font-weight:500;color:#534AB7;margin-bottom:6px">Summary</div>
+            <div class="calc-row"><span>Loan ID</span><span id="cp-loanid">—</span></div>
             <div class="calc-row"><span>Finance amount</span><span id="cp-finance">—</span></div>
             <div class="calc-row"><span>Total EMI amount</span><span id="cp-total">—</span></div>
             <div class="calc-row total"><span>Monthly EMI</span><span id="cp-emi">—</span></div>
@@ -299,7 +305,7 @@
               <div id="ov-emi-multi-wrap" style="display:none;margin-top:8px">
                 <label>How many EMIs does this amount cover? <span style="color:#A32D2D">*</span></label>
                 <input type="number" id="ov-emi-multi-count" min="2" placeholder="e.g. 3">
-                <div style="font-size:11px;color:#888;margin-top:4px" id="ov-emi-multi-hint"></div>
+                <div style="font-size:12px;color:#666;margin-top:4px" id="ov-emi-multi-hint"></div>
               </div>
             </div>
             <div class="full" id="ov-emi-diff-warn" style="display:none"><div class="diff-warn" id="ov-emi-diff-msg"></div></div>
@@ -382,7 +388,7 @@
       <div style="font-size:15px;font-weight:500;margin-bottom:1rem">EMI Messages</div>
       <div class="card" style="margin-bottom:0.75rem">
         <div class="fg fg-2">
-          <div><label>From <span id="emsg-from-label" style="font-size:11px;color:#888"></span></label><input type="date" id="emsg-from"></div>
+          <div><label>From <span id="emsg-from-label" style="font-size:12px;color:#666"></span></label><input type="date" id="emsg-from"></div>
           <div><label>To</label><input type="date" id="emsg-start"></div>
         </div>
         <div class="submit-row" style="margin-top:0.5rem">
@@ -412,12 +418,13 @@
           <button class="stock-tab" data-f="sold" onclick="setStockFilter('sold')">Sold</button>
         <button class="stock-tab" data-f="undelivered" onclick="setStockFilter('undelivered')">Undelivered</button>
       </div>
+      <div class="stock-legend"><span class="stock-legend-swatch" aria-hidden="true"></span>Amber row = activation date filled — unit may be sold but not recorded</div>
       <div id="stock-results"></div>
       <button class="stock-fab" id="stock-fab" onclick="openStockOrderModal()" title="Log new order" aria-label="Log new order">+</button>
     </div>
 
     <!-- ── STOCK: LOG NEW ORDER (stage 1) ────────────────────────────── -->
-    <div id="stock-order-modal" class="stock-modal">
+    <div id="stock-order-modal" class="stock-modal" onclick="if(event.target===this)closeStockOrderModal()">
       <div class="stock-modal-card">
         <div class="stock-modal-hd">
           <span class="stock-modal-title">Log new order</span>
@@ -477,7 +484,7 @@
     </div>
 
     <!-- ── STOCK: MARK DELIVERED (stage 2) ───────────────────────────── -->
-    <div id="stock-delivery-modal" class="stock-modal">
+    <div id="stock-delivery-modal" class="stock-modal" onclick="if(event.target===this)closeStockDeliveryModal()">
       <div class="stock-modal-card">
         <div class="stock-modal-hd">
           <span class="stock-modal-title">Mark delivered</span>
@@ -497,7 +504,7 @@
     </div>
 
     <!-- ── STOCK: MARK SOLD (stage 3) ────────────────────────────────── -->
-    <div id="stock-sell-modal" class="stock-modal">
+    <div id="stock-sell-modal" class="stock-modal" onclick="if(event.target===this)closeStockSellModal()">
       <div class="stock-modal-card">
         <div class="stock-modal-hd">
           <span class="stock-modal-title">Mark sold</span>
@@ -530,7 +537,7 @@
     </div>
 
     <!-- ── STOCK: ADD / EDIT ACTIVATION DATE ─────────────────────────── -->
-    <div id="stock-activation-modal" class="stock-modal">
+    <div id="stock-activation-modal" class="stock-modal" onclick="if(event.target===this)closeStockActivationDateModal()">
       <div class="stock-modal-card">
         <div class="stock-modal-hd">
           <span class="stock-modal-title">Activation date</span>
@@ -594,7 +601,7 @@
       <button class="btn btn-primary" onclick="submitRevisedDate()">Save</button>
     </div>
     <div class="divider" style="margin:12px 0"></div>
-    <div style="font-size:11px;color:#888;margin-bottom:6px">Or mark the device as seized:</div>
+    <div style="font-size:12px;color:#666;margin-bottom:6px">Or mark the device as seized:</div>
     <button class="btn" style="width:100%;background:#000;color:#fff;border:none;padding:8px;border-radius:8px;font-size:12px;cursor:pointer" onclick="openMobileJabtForm()">Mark as Mobile Jabt</button>
   </div>
 </div>
@@ -612,7 +619,7 @@
       </div>
       <div><label>Recovery Charge (₹)</label>
         <input type="number" id="jabt-recovery-charge" placeholder="0" min="0" step="0.01" value="0">
-        <div style="font-size:11px;color:#888;margin-top:4px">Amount paid to the customer when the device was collected. Default 0.</div>
+        <div style="font-size:12px;color:#666;margin-top:4px">Amount paid to the customer when the device was collected. Default 0.</div>
       </div>
       <div><label>Flipkart Link</label>
         <input type="url" id="jabt-flipkart-link" placeholder="https://www.flipkart.com/...">
@@ -622,7 +629,7 @@
       <button class="btn" onclick="closeMobileJabtForm()">Cancel</button>
       <button class="btn btn-primary" onclick="submitMobileJabt()">Confirm</button>
     </div>
-    <div style="font-size:11px;color:#888;margin-top:8px">Date is saved to the Revised_Date column (C), resale price to the Amount column (D), the Flipkart link to the EMI number column (B) and the recovery charge to the Recovery_Charge column (G).</div>
+    <div style="font-size:12px;color:#666;margin-top:8px">Date is saved to the Revised_Date column (C), resale price to the Amount column (D), the Flipkart link to the EMI number column (B) and the recovery charge to the Recovery_Charge column (G).</div>
   </div>
 </div>
 
@@ -650,7 +657,7 @@
     <div style="text-align:center">
       <img id="qr-modal-img" src="assets/upi-qr.png?v=1" alt="UPI QR code" style="width:100%;max-width:260px;border:1px solid #eee;border-radius:8px;background:#fff;-webkit-touch-callout:default;user-select:auto;-webkit-user-drag:auto">
     </div>
-    <div style="font-size:11px;color:#888;text-align:center;margin-top:8px">Right-click (or long-press) the image and choose Copy Image, then paste it into the WhatsApp chat.</div>
+    <div style="font-size:12px;color:#666;text-align:center;margin-top:8px">Right-click (or long-press) the image and choose Copy Image, then paste it into the WhatsApp chat.</div>
     <div class="submit-row" style="margin-top:12px">
       <button class="btn" style="width:100%" onclick="closeQrModal()">Close</button>
     </div>
@@ -660,18 +667,33 @@
   </div>
 </div>
 
+<!-- App-styled replacement for native confirm()/prompt(). Same choices,
+     different chrome. The message is set with textContent, never innerHTML. -->
+<div id="app-dialog" class="app-dialog" style="display:none" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title">
+  <div class="app-dialog-card">
+    <div class="app-dialog-title" id="app-dialog-title">Please confirm</div>
+    <div class="app-dialog-msg" id="app-dialog-msg"></div>
+    <input id="app-dialog-input" type="text" autocomplete="off" style="display:none">
+    <div class="app-dialog-btns">
+      <button class="btn" id="app-dialog-cancel" type="button">Cancel</button>
+      <button class="btn btn-primary" id="app-dialog-ok" type="button">OK</button>
+    </div>
+  </div>
+</div>
+
 <!-- ── SCRIPTS (order matters) ────────────────────────────────────────── -->
 <script src="js/state.js?v=19"></script>
-<script src="js/version.js?v=9"></script>
-<script src="js/snapshot.js?v=9"></script>
-<script src="js/auth.js?v=11"></script>
+<script src="js/ui.js?v=1"></script>
+<script src="js/version.js?v=11"></script>
+<script src="js/snapshot.js?v=10"></script>
+<script src="js/auth.js?v=12"></script>
 <script src="js/nav.js?v=11"></script>
-<script src="js/loans.js?v=11"></script>
-<script src="js/emi.js?v=52"></script>
-<script src="js/approvals.js?v=20"></script>
+<script src="js/loans.js?v=12"></script>
+<script src="js/emi.js?v=53"></script>
+<script src="js/approvals.js?v=21"></script>
 <script src="js/my-subs.js?v=4"></script>
-<script src="js/emi-messages.js?v=19"></script>
-<script src="js/stock.js?v=31"></script>
+<script src="js/emi-messages.js?v=20"></script>
+<script src="js/stock.js?v=32"></script>
 
 <!-- ── Install Banner ─────────────────────────────────────────────────── -->
 <div id="install-overlay">

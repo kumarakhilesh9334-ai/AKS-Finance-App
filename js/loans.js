@@ -44,6 +44,8 @@ function initNewLoanPage() {
 // Locking App select already had.
 function updateLockAppVisibility() {
   const isMobile = $('f-dtype').value === 'Mobile';
+  const block = $('mobile-only-block');
+  if (block) block.style.display = isMobile ? '' : 'none';
   $('applock-wrap').style.display       = isMobile ? '' : 'none';
   $('lockapp-wrap').style.display       = isMobile ? '' : 'none';
   $('lockappcode-wrap').style.display   = isMobile ? '' : 'none';
@@ -126,7 +128,7 @@ function renderCustomerLoansPanel(loans) {
   const bgMap    = { defaulted:'#ECECEC',overdue:'#FCEBEB',upcoming:'#E1F5EE',closed:'#E3EEFB' };
   const renderGroup = (items, type, label) => !items.length ? '' :
     `<div style="margin-bottom:6px">
-      <div style="font-size:10px;font-weight:600;color:${colorMap[type]};text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">${label}</div>
+      <div class="cust-group-hd" style="font-size:10px;font-weight:600;color:${colorMap[type]};text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">${label}</div>
       ${items.map(l=>`<div class="cust-loan-pill" style="border-left:3px solid ${colorMap[type]};background:${bgMap[type]};cursor:pointer" onclick="goToLoanDetail('${l.loanId.replace(/'/g,"\\'")}')">
         <span style="font-weight:500;font-size:12px">${l.loanId}</span>
         <span style="font-size:11px;color:#666;margin-left:6px">${lFmt(l.monthlyEmi)}/mo</span>
@@ -321,9 +323,11 @@ async function submitLoan() {
   const es = new Date(emiStart + 'T00:00:00');
   const diffDays = Math.round((es - bd) / (1000*60*60*24));
   if (diffDays < 20) {
-    if (!confirm('EMI starting in just ' + diffDays + ' day' + (diffDays===1?'':'s') + ' from bill date.\nPlease verify bill date and EMI start date are correct.\n\nSubmit anyway?')) return;
+    if (!await appConfirm('EMI starting in just ' + diffDays + ' day' + (diffDays===1?'':'s') + ' from bill date.\nPlease verify bill date and EMI start date are correct.\n\nSubmit anyway?',
+      { title: 'Check EMI start date', ok: 'Submit anyway' })) return;
   } else if (diffDays > 40) {
-    if (!confirm('EMI starting in ' + diffDays + ' days from bill date (>40 days gap).\nPlease verify bill date and EMI start date are correct.\n\nSubmit anyway?')) return;
+    if (!await appConfirm('EMI starting in ' + diffDays + ' days from bill date (>40 days gap).\nPlease verify bill date and EMI start date are correct.\n\nSubmit anyway?',
+      { title: 'Check EMI start date', ok: 'Submit anyway' })) return;
   }
   const last4 = idnum.replace(/\s/g,'').slice(-4);
   const base  = cname.split(' ')[0] + last4;
@@ -371,7 +375,8 @@ async function submitLoan() {
       });
       if (owners.length) {
         const ownerStr = owners.join(', ');
-        if (!confirm(`Locking app code "${codeToCheck}" is currently of ${ownerStr}. Are you sure this code now belongs to the new customer (${cname})?`)) {
+        if (!await appConfirm(`Locking app code "${codeToCheck}" is currently of ${ownerStr}. Are you sure this code now belongs to the new customer (${cname})?`,
+          { title: 'Confirm locker change', ok: 'Yes, reassign', danger: true })) {
           return;
         }
         d.lockCodeReassign = { code: codeToCheck, fromOwners: owners };

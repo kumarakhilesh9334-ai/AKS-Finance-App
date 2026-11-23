@@ -43,6 +43,9 @@ let _stockUModelKeys = [];
 let _stockUSpecKeys = [];
 
 const _STOCK_AMT_COLS = ['cost price', 'selling price', 'kunal telecom', 'aks share'];
+// Set for the duration of renderStock so _stockCell can highlight IMEI hits in
+// every grouped view without changing any of the builders' data arguments.
+let _stockSearchQ = '';
 
 const _STOCK_DISPLAY = {
   available:   { cols: ['Device','Brand','Model','Specs','IMEI_1','IMEI_2','Activation Date','Cost Price'] },
@@ -727,7 +730,24 @@ function _stockCell(c, header) {
     const n = parseFloat(c);
     return isNaN(n) ? _esc(c) : _stockAmt(n);
   }
+  if ((h === 'imei_1' || h === 'imei_2') && _stockSearchQ) return _stockHighlight(c);
   return _esc(c);
+}
+
+// Escape first, then wrap only the matched slice. The query is lower-cased by
+// renderStock and the source text is never inserted as HTML.
+function _stockHighlight(value) {
+  const raw = String(value == null ? '' : value);
+  const at  = raw.toLowerCase().indexOf(_stockSearchQ);
+  if (at < 0) return _esc(raw);
+  const hit = raw.slice(at, at + _stockSearchQ.length);
+  return _esc(raw.slice(0, at)) + '<mark class="st-hit">' + _esc(hit) + '</mark>' +
+    _esc(raw.slice(at + hit.length));
+}
+
+function _stockAmtCellClass(header) {
+  return _STOCK_AMT_COLS.indexOf(String(header || '').toLowerCase()) !== -1
+    ? ' class="st-amt-cell"' : '';
 }
 
 function _colIndex(headers, name) {
@@ -938,7 +958,7 @@ function buildAvailableRows(data, headers) {
 
     if (!searching && _stockCollapsedD[d]) {
       html.push('<tr class="st-group-row">' + takeDev(true)
-        + blank + blank + blank + blank + blank + blank + '<td>'
+        + blank + blank + blank + blank + blank + blank + '<td class="st-amt-cell">'
         + _stockAmt(_sumCost(allRows(devG), cIdx)) + '</td>' + actBlank + '</tr>');
       return;
     }
@@ -956,7 +976,7 @@ function buildAvailableRows(data, headers) {
 
       if (!searching && _stockCollapsedB[bKey]) {
         html.push('<tr class="st-group-row">' + takeDev(false) + takeBrand(true)
-          + blank + blank + blank + blank + blank + '<td>' + _stockAmt(_sumCost(allRows(brG), cIdx)) + '</td>' + actBlank + '</tr>');
+          + blank + blank + blank + blank + blank + '<td class="st-amt-cell">' + _stockAmt(_sumCost(allRows(brG), cIdx)) + '</td>' + actBlank + '</tr>');
         return;
       }
 
@@ -973,7 +993,7 @@ function buildAvailableRows(data, headers) {
 
         if (!searching && _stockCollapsedMod[mKey]) {
           html.push('<tr class="st-group-row">' + takeDev(false) + takeBrand(false) + takeModel(true)
-            + blank + blank + blank + blank + '<td>' + _stockAmt(_sumCost(allRows(moG), cIdx)) + '</td>' + actBlank + '</tr>');
+            + blank + blank + blank + blank + '<td class="st-amt-cell">' + _stockAmt(_sumCost(allRows(moG), cIdx)) + '</td>' + actBlank + '</tr>');
           return;
         }
 
@@ -990,7 +1010,7 @@ function buildAvailableRows(data, headers) {
 
           if (!searching && _stockCollapsedSpec[sKey]) {
             html.push('<tr class="st-group-row">' + takeDev(false) + takeBrand(false) + takeModel(false) + takeSpec(true)
-              + blank + blank + blank + '<td>' + _stockAmt(_sumCost(spG.rows, cIdx)) + '</td>' + actBlank + '</tr>');
+              + blank + blank + blank + '<td class="st-amt-cell">' + _stockAmt(_sumCost(spG.rows, cIdx)) + '</td>' + actBlank + '</tr>');
             return;
           }
 
@@ -1005,7 +1025,7 @@ function buildAvailableRows(data, headers) {
               + '<td class="stock-compact st-data-cell st-imei-cell">' + _stockCell(r[iIdx], 'IMEI_1') + '</td>'
               + '<td class="stock-compact st-data-cell">' + _stockCell(r[i2Idx], 'IMEI_2') + '</td>'
               + '<td class="stock-compact st-data-cell">' + _stockCell(r[aIdx], 'Activation Date') + '</td>'
-              + '<td class="stock-compact st-data-cell">' + _stockCell(r[cIdx], 'Cost Price') + '</td>'
+              + '<td class="stock-compact st-data-cell st-amt-cell">' + _stockCell(r[cIdx], 'Cost Price') + '</td>'
               + actCell(r) + '</tr>';
           });
           html.push(leaf.join(''));
@@ -1048,10 +1068,10 @@ function buildSoldRows(data, headers) {
     if (collapsed) {
       const cells = idx.map((ci, i) => {
         if (i === 0) return monthCell;
-        if (i === iCost) return '<td>' + _stockAmt(_sumCost(mg.rows, ci)) + '</td>';
-        if (i === iSell) return '<td>' + _stockAmt(_sumCost(mg.rows, ci)) + '</td>';
-        if (i === iKt)   return '<td>' + _stockAmt(_sumCost(mg.rows, ktIdx)) + '</td>';
-        if (i === iAks)  return '<td>' + _stockAmt(_sumCost(mg.rows, aksIdx)) + '</td>';
+        if (i === iCost) return '<td class="st-amt-cell">' + _stockAmt(_sumCost(mg.rows, ci)) + '</td>';
+        if (i === iSell) return '<td class="st-amt-cell">' + _stockAmt(_sumCost(mg.rows, ci)) + '</td>';
+        if (i === iKt)   return '<td class="st-amt-cell">' + _stockAmt(_sumCost(mg.rows, ktIdx)) + '</td>';
+        if (i === iAks)  return '<td class="st-amt-cell">' + _stockAmt(_sumCost(mg.rows, aksIdx)) + '</td>';
         return '<td></td>';
       });
       html.push('<tr>' + cells.join('') + '</tr>');
@@ -1060,7 +1080,7 @@ function buildSoldRows(data, headers) {
     mg.rows.forEach((r, ri) => {
       const cells = idx.map((ci, i) => {
         if (i === 0) return ri === 0 ? monthCell : '<td></td>';
-        return '<td>' + _stockCell(r[ci], order[i]) + '</td>';
+        return '<td' + (_stockAmtCellClass(order[i]) ? ' class="st-amt-cell"' : '') + '>' + _stockCell(r[ci], order[i]) + '</td>';
       });
       html.push('<tr>' + cells.join('') + '</tr>');
     });
@@ -1144,7 +1164,7 @@ function buildUndeliveredRows(data, headers) {
     const m = mg.model, mN = count(mg);
     if (!_stockSearchActive && _stockCollapsedUM[m]) {
       html.push('<tr>' + modelCell(m, true, mN) + blank + blank + blank + blank
-        + '<td>' + sum(mg.specs.reduce((a, sg) => a.concat(sg.rows), [])) + '</td>' + actBlank + '</tr>');
+        + '<td class="st-amt-cell">' + sum(mg.specs.reduce((a, sg) => a.concat(sg.rows), [])) + '</td>' + actBlank + '</tr>');
       return;
     }
     let mDone = false;
@@ -1154,7 +1174,7 @@ function buildUndeliveredRows(data, headers) {
       const lead = takeModel();
       if (!_stockSearchActive && _stockCollapsedUS[sKey]) {
         html.push('<tr>' + lead + specCell(s, m, true, sN) + blank + blank + blank
-          + '<td>' + sum(sg.rows) + '</td>' + actBlank + '</tr>');
+          + '<td class="st-amt-cell">' + sum(sg.rows) + '</td>' + actBlank + '</tr>');
         mDone = true;
         return;
       }
@@ -1165,7 +1185,7 @@ function buildUndeliveredRows(data, headers) {
         + '<td>' + _stockCell(r[oIdx], 'Order Date') + '</td>'
         + '<td>' + _stockCell(r[pIdx], 'Marketplace') + '</td>'
         + '<td>' + _stockCell(r[payIdx], 'Paid By') + '</td>'
-        + '<td>' + _stockCell(r[cIdx], 'Cost Price') + '</td>'
+        + '<td class="st-amt-cell">' + _stockCell(r[cIdx], 'Cost Price') + '</td>'
         + actDeliver(r) + '</tr>');
       mDone = true;
       html.push(leaf.join(''));
@@ -1200,8 +1220,10 @@ function renderStock() {
   rows.forEach((r, i) => _stockRowMap.set(r, i));
 
   // IMEI search: match the query against IMEI_1 or IMEI_2 on every pill.
-  const q = (($('stock-search') ? $('stock-search').value : '') || '').trim().toLowerCase();
+  const qRaw = (($('stock-search') ? $('stock-search').value : '') || '').trim();
+  const q = qRaw.toLowerCase();
   _stockSearchActive = !!q;
+  _stockSearchQ = q;
   const i1Idx = _colIndex(headers, 'IMEI_1');
   const i2Idx = _colIndex(headers, 'IMEI_2');
   const searchRows = q ? rows.filter(r => {
@@ -1250,11 +1272,26 @@ function renderStock() {
     }
   }
 
+  // Search with no rows in the current view gets a real explanation instead of
+  // an empty table. The search chip stays visible so the query is never lost.
+  if (q && !data.length) {
+    const view = { available:'Available', costsheet:'Cost Sheet', sold:'Sold',
+      undelivered:'Undelivered' }[_stockFilter] || 'this view';
+    el.innerHTML = `<div class="stock-results-meta">0 of ${rows.length} rows<button type="button" class="stock-search-chip" onclick="clearStockSearch()" title="Clear search">🔍 ${_esc(qRaw)} ✕</button></div>
+      <div class="stock-no-match">
+        <div class="stock-no-match-icon">🔍</div>
+        <div class="stock-no-match-title">No IMEI matches “${_esc(qRaw)}” in ${_esc(view)}</div>
+        <div class="stock-no-match-sub">Try another IMEI or switch to a different tab.</div>
+        <button class="btn btn-sm" onclick="clearStockSearch()">Clear search</button>
+      </div>`;
+    return;
+  }
+
   const tbody = grouped
     ? (_stockFilter === 'available' ? buildAvailableRows(data, headers)
       : _stockFilter === 'undelivered' ? buildUndeliveredRows(data, headers)
       : buildSoldRows(data, headers))
-    : data.map(r => '<tr>' + r.map((c, i) => '<td>' + _stockCell(c, cols[i]) + '</td>').join('') + '</tr>').join('');
+    : data.map(r => '<tr>' + r.map((c, i) => '<td' + (_stockAmtCellClass(cols[i]) ? ' class="st-amt-cell"' : '') + '>' + _stockCell(c, cols[i]) + '</td>').join('') + '</tr>').join('');
 
   let anyCollapsed = false;
   if (grouped) {
@@ -1281,8 +1318,11 @@ function renderStock() {
     (_stockFilter === 'available' || _stockFilter === 'undelivered');
   const displayCols = showActions ? cols.concat(['Action']) : cols;
 
-  el.innerHTML = `<div style="font-size:12px;color:#888;margin-bottom:0.5rem">${data.length} of ${rows.length} rows${collapseBtn}</div>
-    <div style="overflow-x:auto;border:0.5px solid #eee;border-radius:8px">
+  const searchChip = q
+    ? `<button type="button" class="stock-search-chip" onclick="clearStockSearch()" title="Clear search">🔍 ${_esc(qRaw)} ✕</button>`
+    : '';
+  el.innerHTML = `<div class="stock-results-meta">${data.length} of ${rows.length} rows${searchChip}${collapseBtn}</div>
+    <div class="stock-table-scroll">
       <table class="emi-table${_stockFilter === 'sold' ? ' stock-table' : ''}${_stockFilter === 'available' ? ' stock-avail-table' : ''}">
         <thead><tr>${displayCols.map(h => {
           let cls = '';
@@ -1292,6 +1332,7 @@ function renderStock() {
             else if (h === 'Specs' || h === 'IMEI_1' || h === 'IMEI_2' || h === 'Activation Date' || h === 'Cost Price')
               cls = 'stock-compact';
           }
+          if (_stockAmtCellClass(h)) cls = (cls ? cls + ' ' : '') + 'st-amt-cell';
           return '<th' + (cls ? ' class="' + cls + '"' : '') + '>' + _esc(h) + '</th>';
         }).join('')}</tr></thead>
         <tbody>${tbody}</tbody>

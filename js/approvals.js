@@ -291,8 +291,9 @@ async function approveAll(type) {
   const items = S.pending.filter(p => p.status === 'pending' && p.type === type);
   if (!items.length) return;
   const noun = type === 'loan' ? 'loan' : 'EMI';
-  if (!confirm('Approve all ' + items.length + ' pending ' + noun +
-               ' submission' + (items.length === 1 ? '' : 's') + '?')) return;
+  if (!await appConfirm('Approve all ' + items.length + ' pending ' + noun +
+               ' submission' + (items.length === 1 ? '' : 's') + '?',
+               { title: 'Approve all', ok: 'Approve all' })) return;
 
   showAlert('Approving…', 'w');
   showLoader();
@@ -360,9 +361,11 @@ async function approve(id, type) {
     if (bd && es) {
       const diff = Math.round((es - bd) / (1000*60*60*24));
       if (diff < 20) {
-        if (!confirm('EMI starting in just ' + diff + ' day' + (diff===1?'':'s') + ' from bill date.\nPlease verify bill date and EMI start date are correct.\n\nApprove anyway?')) return;
+        if (!await appConfirm('EMI starting in just ' + diff + ' day' + (diff===1?'':'s') + ' from bill date.\nPlease verify bill date and EMI start date are correct.\n\nApprove anyway?',
+          { title: 'Check EMI start date', ok: 'Approve anyway' })) return;
       } else if (diff > 40) {
-        if (!confirm('EMI starting in ' + diff + ' days from bill date (>40 days gap).\nPlease verify bill date and EMI start date are correct.\n\nApprove anyway?')) return;
+        if (!await appConfirm('EMI starting in ' + diff + ' days from bill date (>40 days gap).\nPlease verify bill date and EMI start date are correct.\n\nApprove anyway?',
+          { title: 'Check EMI start date', ok: 'Approve anyway' })) return;
       }
     }
   } else {
@@ -372,7 +375,8 @@ async function approve(id, type) {
         const today = new Date(); today.setHours(0,0,0,0);
         const diff = Math.round((sd - today) / (1000*60*60*24));
         if (diff > 10) {
-          if (!confirm('Scheduled date for EMI ' + d.emiNum + ' is ' + diff + ' days from now. Approve anyway?')) return;
+          if (!await appConfirm('Scheduled date for EMI ' + d.emiNum + ' is ' + diff + ' days from now. Approve anyway?',
+            { title: 'Check scheduled date', ok: 'Approve anyway' })) return;
         }
       }
     }
@@ -417,7 +421,8 @@ async function approve(id, type) {
 
 // ── Reject ────────────────────────────────────────────────────────────────
 async function reject(id, type) {
-  const note = prompt('Reason for rejection (optional):') || '';
+  const note = (await appPrompt('Reason for rejection (optional):', '',
+    { title: 'Reject submission', ok: 'Reject', danger: true })) || '';
   const item = S.pending.find(p => p.id === id && (!type || p.type === type));
   if (!item) return;
   showAlert('Rejecting…', 'w');
@@ -749,9 +754,11 @@ async function saveEdit() {
     const es = new Date(emiStart + 'T00:00:00');
     const diffDays = Math.round((es - bd) / (1000*60*60*24));
     if (diffDays < 20) {
-      if (!confirm('EMI starting in just ' + diffDays + ' day' + (diffDays===1?'':'s') + ' from bill date.\nPlease verify bill date and EMI start date are correct.\n\nSave anyway?')) return;
+      if (!await appConfirm('EMI starting in just ' + diffDays + ' day' + (diffDays===1?'':'s') + ' from bill date.\nPlease verify bill date and EMI start date are correct.\n\nSave anyway?',
+        { title: 'Check EMI start date', ok: 'Save anyway' })) return;
     } else if (diffDays > 40) {
-      if (!confirm('EMI starting in ' + diffDays + ' days from bill date (>40 days gap).\nPlease verify bill date and EMI start date are correct.\n\nSave anyway?')) return;
+      if (!await appConfirm('EMI starting in ' + diffDays + ' days from bill date (>40 days gap).\nPlease verify bill date and EMI start date are correct.\n\nSave anyway?',
+        { title: 'Check EMI start date', ok: 'Save anyway' })) return;
     }
 
     const interest = Math.max(0, Math.round(monthlyEmi*tenure - (price-down) - pfee));
@@ -809,7 +816,8 @@ async function saveEdit() {
         if (multiCount < 2) { showAlert('Please enter how many EMIs this amount covers (minimum 2).','e'); return; }
         if (multiCount > remaining) { showAlert('This loan has only ' + remaining + ' EMI(s) remaining.','e'); return; }
         if (Math.abs(amount - expected * multiCount) > 1) {
-          if (!confirm(fmt(amount) + ' will be split as ' + fmt(expected) + ' per EMI across ' + multiCount + ' EMIs. Continue?')) return;
+          if (!await appConfirm(fmt(amount) + ' will be split as ' + fmt(expected) + ' per EMI across ' + multiCount + ' EMIs. Continue?',
+            { title: 'Confirm EMI split', ok: 'Continue' })) return;
         }
         miscType = EMI_REASON_MULTI + ' (' + multiCount + ')';
       } else {
@@ -894,6 +902,7 @@ function applyApprCollapse() {
     toggle.style.display = '';
     extra.style.maxHeight = (expanded ? natural : available) + 'px';
     toggle.textContent = expanded ? 'Show less' : 'Show more';
+    toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
   });
 }
 
@@ -944,7 +953,7 @@ function subCard(p, showActions, hideRoi) {
         ${d.guarantor?`<span class="kv-l">Guarantor</span><span class="kv-v">${(() => { const g = String(d.guarantor).trim(); const m = g.match(/\b(\d{10})\b/); if (m && typeof smsLink==='function') return g.replace(m[1], smsLink(m[1])); return g; })()}</span>`:''}
           </div>
         </div>
-        <button type="button" class="appr-toggle" onclick="toggleApprDetail(this)">Show more</button>
+        <button type="button" class="appr-toggle" aria-expanded="false" onclick="toggleApprDetail(this)">Show more</button>
       </div>
     </div>`;
   } else {
@@ -983,7 +992,7 @@ function subCard(p, showActions, hideRoi) {
         ${d.notes?`<span class="kv-l">Notes</span><span class="kv-v">${d.notes}</span>`:''}
           </div>
         </div>
-        <button type="button" class="appr-toggle" onclick="toggleApprDetail(this)">Show more</button>
+        <button type="button" class="appr-toggle" aria-expanded="false" onclick="toggleApprDetail(this)">Show more</button>
       </div>
     </div>`;
   }

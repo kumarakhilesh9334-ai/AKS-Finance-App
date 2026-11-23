@@ -499,17 +499,17 @@ const _emsgCollapsed = {};
 function renderMessageResults(messages) {
   const el = $('emsg-results');
   if (!messages.length) {
-    el.innerHTML = '<div class="card" style="text-align:center;color:#888;font-size:13px">No messages to send in this date range.</div>';
+    el.innerHTML = '<div class="card" style="text-align:center;color:#666;font-size:13px">No messages to send in this date range.</div>';
     return;
   }
 
   const TYPE_META = {
     'Welcome':      { color:'#0F6E56', bg:'#E1F5EE', icon:'\uD83D\uDC4B' },
-    'Loan Closing': { color:'#888',    bg:'#F1EFE8', icon:'\uD83D\uDD12' },
+    'Loan Closing': { color:'#5F5E5A', bg:'#F1EFE8', icon:'\uD83D\uDD12' },
     'Thank You':    { color:'#1A73E8', bg:'#E8F0FE', icon:'\u2705' },
     'Revised Date': { color:'#0F6E56', bg:'#E1F5EE', icon:'\uD83D\uDCC5' },
     'Last Date':    { color:'#A32D2D', bg:'#FCEBEB', icon:'\u26A0\uFE0F' },
-    'EMI Reminder': { color:'#BA7517', bg:'#FAEEDA', icon:'\uD83D\uDD14' },
+    'EMI Reminder': { color:'#7A5200', bg:'#FAEEDA', icon:'\uD83D\uDD14' },
   };
   const TYPE_ORDER = { 'Welcome':1, 'Loan Closing':2, 'Thank You':3, 'Revised Date':4, 'Last Date':5, 'EMI Reminder':5 };
 
@@ -522,16 +522,16 @@ function renderMessageResults(messages) {
   function toggle(label) { _emsgCollapsed[label] = !_emsgCollapsed[label]; renderMessageResults(messages); }
 
   el.innerHTML =
-    `<div style="font-size:12px;color:#888;margin-bottom:0.5rem">${messages.length} message(s) found</div>` +
+    `<div style="font-size:12px;color:#666;margin-bottom:0.5rem">${messages.length} message(s) found</div>` +
     sortedLabels.map(label => {
       const group = groups[label];
-      const meta  = TYPE_META[label] || { color:'#888', bg:'#F1EFE8', icon:'\uD83D\uDCE7' };
+      const meta  = TYPE_META[label] || { color:'#5F5E5A', bg:'#F1EFE8', icon:'\uD83D\uDCE7' };
       const collapsed = _emsgCollapsed[label];
       return `<div class="card" style="margin-bottom:0.5rem;padding:0;overflow:hidden">
-        <div onclick="window.__emsgToggle('${label}')" style="display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;background:${meta.bg};user-select:none">
-          <span style="font-size:14px">${collapsed ? '\u25B6' : '\u25BC'}</span>
-          <span style="font-size:12px;font-weight:600;color:${meta.color}">${meta.icon} ${label}</span>
-          <span style="font-size:11px;color:#888;margin-left:auto">${group.length}</span>
+        <div onclick="window.__emsgToggle('${label}')" style="display:flex;align-items:center;gap:8px;padding:12px 14px;cursor:pointer;background:${meta.bg};user-select:none">
+          <span style="font-size:16px">${collapsed ? '\u25B6' : '\u25BC'}</span>
+          <span style="font-size:13px;font-weight:600;color:${meta.color}">${meta.icon} ${label}</span>
+          <span style="font-size:12px;color:#666;margin-left:auto">${group.length}</span>
         </div>
         ${collapsed ? '' :
           `<div style="overflow-x:auto"><table class="emi-table" style="width:100%"><thead><tr>
@@ -545,7 +545,7 @@ function renderMessageResults(messages) {
               <td style="white-space:nowrap">${m.loanId}</td>
               <td>${m.emiNum || '\u2014'}</td>
               <td style="white-space:nowrap">${fmtDisplayDate(m.date)}</td>
-              <td><a href="${url}" target="_blank" class="btn btn-sm" style="background:#25D366;color:#fff;border-color:#25D366;text-decoration:none" onclick="return sendWithQr(this.href)">\uD83D\uDCF1 Send</a></td>
+              <td><a href="${url}" target="_blank" class="btn btn-sm" style="background:#25D366;color:#fff;border-color:#25D366;text-decoration:none;padding:10px 14px;min-height:44px;justify-content:center" onclick="return sendWithQr(this.href)">\uD83D\uDCF1 Send</a></td>
             </tr>`;
           }).join('') +
           `</tbody></table></div>`
@@ -572,7 +572,7 @@ async function markMessagesDone() {
     // instead of the value baked into the last snapshot.
     S.snapConfig = today;
     cacheState();
-    $('emsg-results').innerHTML = '<div class="card" style="text-align:center;color:#888;font-size:13px">Marked as done.</div>';
+    $('emsg-results').innerHTML = '<div class="card" style="text-align:center;color:#666;font-size:13px">Marked as done.</div>';
     $('emsg-mark-wrap').style.display = 'none';
     showAlert('Last message sent date updated to ' + today);
   } finally { hideLoader(); }
