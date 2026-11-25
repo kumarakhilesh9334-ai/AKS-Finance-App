@@ -191,10 +191,16 @@ function handleGet(e, opts) {
       const loans = raw
         .filter(r => r[C.loanId] && String(r[C.loanId]).trim())
         .map(r => {
-          const isDefaulted  = r[C.defaulted] === true;
+          // AU is text: blank = active, "Defaulted" = worst, "Settled" = the
+          // milder terminal state (device handed to the shop). Defaulted wins
+          // if a sheet ever carries both flags.
+          const defaultFlag  = String(r[C.defaulted]||'').trim().toLowerCase();
+          const isDefaulted  = defaultFlag === 'defaulted';
+          const isSettled    = defaultFlag === 'settled';
           const emiCompleted = String(r[C.emiCompleted]||'').trim().toUpperCase() === 'YES';
           let status = 'Active';
           if (emiCompleted) status = 'Closed';
+          if (isSettled)    status = 'Settled';
           if (isDefaulted)  status = 'Defaulted';
           return {
             loanId:          String(r[C.loanId]).trim(),
@@ -215,7 +221,7 @@ function handleGet(e, opts) {
             aadhaarPan:      (r[C.aadhaarPan] instanceof Date) ? '' : String(r[C.aadhaarPan]||'').trim(),
             defaultComment:  String(r[C.defaultComment]||'').trim(),
             guarantor:       String(r[C.guarantor]||'').trim(),
-            isDefaulted, emiCompleted, status, _slim:true,
+            isDefaulted, isSettled, emiCompleted, status, _slim:true,
           };
         });
       tm('map');
@@ -2119,9 +2125,11 @@ function buildFullLoan(r) {
     slots.push({num:i+1,received:r[eK[i]]===true,scheduledDate:sd,
       receivedDate:fmtDate(r[dK[i]]),misc:parseFloat(r[mK[i]])||0,cashflow:parseFloat(r[cK[i]])||0});
   }
-  const isDefaulted  = r[C.defaulted]===true;
+  const defaultFlag  = String(r[C.defaulted]||'').trim().toLowerCase();
+  const isDefaulted  = defaultFlag==='defaulted';
+  const isSettled    = defaultFlag==='settled';
   const emiCompleted = String(r[C.emiCompleted]||'').trim().toUpperCase()==='YES';
-  let status='Active'; if(emiCompleted) status='Closed'; if(isDefaulted) status='Defaulted';
+  let status='Active'; if(emiCompleted) status='Closed'; if(isSettled) status='Settled'; if(isDefaulted) status='Defaulted';
   return {
     loanId:String(r[C.loanId]).trim(),billDate:fmtDate(r[C.billDate]),
     customerName:String(r[C.customerName]||'').trim(),phone:(r[C.phone] instanceof Date) ? '' : String(r[C.phone]||'').trim(),
@@ -2160,7 +2168,7 @@ function buildFullLoan(r) {
     thankYouMsgText:String(r[C.thankYouMsgText]||'').trim(),
     loanClosingMsgText:String(r[C.loanClosingMsgText]||'').trim(),
     revisedDateMsg:String(r[C.revisedDateMsg]||'').trim(),
-    status,isDefaulted,emiCompleted,slots,_slim:false,
+    status,isDefaulted,isSettled,emiCompleted,slots,_slim:false,
   };
 }
 

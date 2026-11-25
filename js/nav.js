@@ -83,7 +83,7 @@ function mobSwitchApprCol(col) {
 }
 
 function mobSwitchOvCol(col) {
-  ['all','upcoming','overdue','closed','defaulted'].forEach(c => {
+  ['all','upcoming','overdue','defaulted','settled','closed'].forEach(c => {
     const wrap = $('ov-col-' + c);
     const tab  = $('mob-tab-ov-' + c);
     if (!wrap || !tab) return;

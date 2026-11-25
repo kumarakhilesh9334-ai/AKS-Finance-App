@@ -116,16 +116,17 @@ function renderCustomerLoansPanel(loans) {
   const panel = $('customer-loans-panel');
   if (!loans.length) { panel.style.display = 'none'; return; }
   const today = new Date(); today.setHours(0,0,0,0);
-  const defaulted = [], overdue = [], upcoming = [], closed = [];
+  const defaulted = [], settled = [], overdue = [], upcoming = [], closed = [];
   loans.forEach(l => {
     if (l.isDefaulted) { defaulted.push(l); return; }
+    if (l.isSettled || l.status === 'Settled') { settled.push(l); return; }
     if (l.emiCompleted || l.status === 'Closed') { closed.push(l); return; }
     if (!l.nextEmiDate) { upcoming.push(l); return; }
     const due = new Date(l.nextEmiDate); due.setHours(0,0,0,0);
     if (due < today) overdue.push(l); else upcoming.push(l);
   });
-  const colorMap = { defaulted:'#1A1A1A',overdue:'#A32D2D',upcoming:'#0F6E56',closed:'#1565C0' };
-  const bgMap    = { defaulted:'#ECECEC',overdue:'#FCEBEB',upcoming:'#E1F5EE',closed:'#E3EEFB' };
+  const colorMap = { defaulted:'#1A1A1A',settled:'#37474F',overdue:'#A32D2D',upcoming:'#0F6E56',closed:'#1565C0' };
+  const bgMap    = { defaulted:'#ECECEC',settled:'#EEF1F3',overdue:'#FCEBEB',upcoming:'#E1F5EE',closed:'#E3EEFB' };
   const renderGroup = (items, type, label) => !items.length ? '' :
     `<div style="margin-bottom:6px">
       <div class="cust-group-hd" style="font-size:10px;font-weight:600;color:${colorMap[type]};text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">${label}</div>
@@ -138,6 +139,7 @@ function renderCustomerLoansPanel(loans) {
   panel.innerHTML =
     `<div style="font-size:11px;font-weight:600;color:#534AB7;margin-bottom:8px;text-transform:uppercase;letter-spacing:.4px">Existing loans</div>` +
     renderGroup(defaulted,'defaulted','⚠️ Defaulted') +
+    renderGroup(settled,  'settled',  '🔘 Settled') +
     renderGroup(overdue,  'overdue',  '🔴 Overdue') +
     renderGroup(upcoming, 'upcoming', '🟢 Upcoming') +
     renderGroup(closed,   'closed',   '⚪ Closed');

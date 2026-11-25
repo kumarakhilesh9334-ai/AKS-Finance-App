@@ -312,15 +312,25 @@ function rerenderActiveTab() {
   if (S.page === 'my-subs')      renderMySubs();
 }
 
-// A closed/defaulted loan is finished: revised dates and the Mobile Jabt mark
-// no longer apply to it, so none of that content is rendered on its cards.
-function isClosedOrDefaulted(loan) {
-  return !!(loan && (loan.isDefaulted || loan.emiCompleted || loan.status === 'Closed'));
+// A closed, settled or defaulted loan is finished: revised dates, Mobile Jabt
+// marks and recovery charges no longer apply, so none of that content is
+// rendered on its cards. Settled sits between Closed and Defaulted in severity.
+function isTerminalLoan(loan) {
+  return !!(loan && (loan.isDefaulted || loan.isSettled
+    || loan.emiCompleted || loan.status === 'Closed' || loan.status === 'Settled'));
+}
+
+function loanStatusLabel(loan) {
+  if (!loan) return '—';
+  if (loan.isDefaulted || loan.status === 'Defaulted') return 'Defaulted';
+  if (loan.isSettled || loan.status === 'Settled') return 'Settled';
+  if (loan.emiCompleted || loan.status === 'Closed') return 'Closed';
+  return 'Active';
 }
 
 // ── Revised badge helper (used by the loan cards) ───────────────────────
 function revisedBadgeHtml(loan) {
-  if (isClosedOrDefaulted(loan)) return '';
+  if (isTerminalLoan(loan)) return '';
   const loanId = loan.loanId;
   // Mobile Jabt takes priority — check across ALL emiNums (Jabt uses emiNum=0 sentinel)
   const jabtRecord = (S.revisedDates||[]).find(rd => rd.loanId === loanId && rd.note === 'Mobile Jabt');
@@ -356,7 +366,7 @@ function revisedBadgeHtml(loan) {
 // EMI_Num is treated as the link.
 function mobileJabtInfo(loanId, loan) {
   if (!loan) loan = (S.sheetLoans || []).find(l => l.loanId === loanId);
-  if (isClosedOrDefaulted(loan)) return null;
+  if (isTerminalLoan(loan)) return null;
   const rec = mobileJabtRow(loanId);
   if (!rec) return null;
   const raw = rec.emiNum;
@@ -366,9 +376,8 @@ function mobileJabtInfo(loanId, loan) {
            date: rec.revisedDate || '' };
 }
 
-// The latest Mobile Jabt row for a loan, ignoring the closed/defaulted
-// suppression mobileJabtInfo() applies — a recovery charge is still history
-// worth showing after the loan is settled.
+// The latest Mobile Jabt row for a loan, ignoring the terminal-state suppression
+// mobileJabtInfo() applies — a recovery charge is still history worth keeping.
 function mobileJabtRow(loanId) {
   const rows = (S.revisedDates || []).filter(rd => rd.loanId === loanId && rd.note === 'Mobile Jabt');
   return rows.length ? rows[rows.length - 1] : null;
@@ -385,11 +394,11 @@ function recoveryChargeOf(loanId, loan) {
   return Number((loan && loan.recoveryCharge) || 0);
 }
 
-// The small red pill shown just below the partial-payment indicator. A
-// closed/defaulted loan is finished, so its recovery charge is history only and
-// is not surfaced on the card.
+// The small red pill shown just below the partial-payment indicator. A terminal
+// loan (closed, settled or defaulted) is finished, so its recovery charge is
+// history only and is not surfaced on the card.
 function recoveryChargeHtml(l) {
-  if (isClosedOrDefaulted(l)) return '';
+  if (isTerminalLoan(l)) return '';
   const amt = recoveryChargeOf(l.loanId, l);
   if (!(amt > 0)) return '';
   return `<div style="display:flex;justify-content:flex-end;margin-top:2px">
@@ -426,7 +435,7 @@ function recoveryAlreadyDeducted(loanId) {
 // finished (nothing left to collect) or once an earlier submission already took
 // it — the charge is per device, not per receipt.
 function pendingRecoveryDeduction(loanId, loan) {
-  if (isClosedOrDefaulted(loan)) return 0;
+  if (isTerminalLoan(loan)) return 0;
   if (recoveryAlreadyDeducted(loanId)) return 0;
   return recoveryChargeOf(loanId, loan);
 }
@@ -618,8 +627,8 @@ function lockSummaryHtml(loan) {
 
 // ── New SIM alerts ────────────────────────────────────────────────────────
 // A lock-app code can pick up a new mobile number at any time (a SIM swap).
-// For defaulted and overdue loans that is worth seeing immediately, so the
-// New SIM view reports every codeToSim row dated inside the last 100 days.
+// For defaulted, settled and overdue loans that is worth seeing immediately,
+// so the New SIM view reports every codeToSim row dated inside the last 100 days.
 const NEW_SIM_DAYS = 100;
 
 function newSimCutoff() {
@@ -628,11 +637,12 @@ function newSimCutoff() {
   return cut;
 }
 
-// A loan qualifies when it is flagged Defaulted, or it is still active and its
-// next EMI date is in the past. Closed loans never qualify.
+// A loan qualifies when it is Defaulted or Settled, or it is still active and
+// its next EMI date is in the past. Closed loans never qualify.
 function isDefaultedOrOverdue(loan) {
   if (!loan) return false;
-  if (loan.isDefaulted) return true;
+  if (loan.isDefaulted || loan.isSettled
+      || loan.status === 'Defaulted' || loan.status === 'Settled') return true;
   if (loan.emiCompleted || loan.status === 'Closed') return false;
   if (!loan.nextEmiDate) return false;
   const due = parseSheetDate(loan.nextEmiDate);
@@ -866,7 +876,7 @@ function renderAllOverview(query) {
         monthlyEmi: l.data.monthlyEmi, nextEmiDate: '',
         billDate: l.data.billDate, lastEmiDate: l.data.lastEmiDate,
         status: l.closed ? 'Closed' : 'Active',
-        isDefaulted: false, emiCompleted: l.closed,
+        isDefaulted: false, isSettled: false, emiCompleted: l.closed,
         model: l.data.model, akShare: l.data.akShare / 100,
         aksShare: l.data.aksShare / 100, emiDuration: l.data.tenure,
         slots: [], numReceivedEmi: l.emis.length, lateEmis: 0, latePaymentFine: 0,
@@ -975,17 +985,19 @@ function renderAllOverview(query) {
   const filtered = q ? source.filter(l => overviewMatches(l, q, scope)) : source;
 
   // Buckets render in exactly this order in the All column: due today, then the
-  // future, then the three overdue bands mild → severe, then the terminal two.
+  // future, then the three overdue bands mild → severe, then the terminal three.
   const dueToday  = [];
   const notDue    = [];
   const due1to30  = [];
   const due31to90 = [];
   const due91plus = [];
   const defaulted = [];
+  const settled   = [];
   const closed    = [];
 
   filtered.forEach(l => {
-    if (l.isDefaulted) { defaulted.push(l); return; }
+    if (l.isDefaulted || l.status === 'Defaulted') { defaulted.push(l); return; }
+    if (l.isSettled || l.status === 'Settled') { settled.push(l); return; }
     if (l.emiCompleted || l.status === 'Closed') { closed.push(l); return; }
     const due = l.nextEmiDate ? parseSheetDate(l.nextEmiDate) : null;
     if (!due) { notDue.push(l); return; }
@@ -1025,6 +1037,7 @@ function renderAllOverview(query) {
   due31to90.sort(byDueDesc);
   due91plus.sort(byDueDesc);
   defaulted.sort(byDateDesc('billDate'));
+  settled.sort(byDateDesc('billDate'));
   closed.sort(byDateDesc('lastEmiDate'));
 
   const overdue  = [...due1to30, ...due31to90, ...due91plus];
@@ -1035,6 +1048,7 @@ function renderAllOverview(query) {
   $('ov-overdue-count').textContent   = overdue.length;
   $('ov-closed-count').textContent    = closed.length;
   $('ov-defaulted-count').textContent = defaulted.length;
+  $('ov-settled-count').textContent   = settled.length;
 
   const noDataMsg = (!S.sheetLoans || !S.sheetLoans.length) ? loansEmptyMsg() : '';
   const allCards = [
@@ -1044,6 +1058,7 @@ function renderAllOverview(query) {
     ...due31to90.map(l => overviewCard(l, 'overdue')),
     ...due91plus.map(l => overviewCard(l, 'overdue')),
     ...defaulted.map(l => overviewCard(l, 'defaulted')),
+    ...settled.map(l   => overviewCard(l, 'settled')),
     ...closed.map(l    => overviewCard(l, 'closed')),
   ];
   $('ov-all-list').innerHTML       = allCards.length ? allCards.join('') : (noDataMsg || '<div class="emi-col-empty">No loans</div>');
@@ -1051,17 +1066,19 @@ function renderAllOverview(query) {
   $('ov-overdue-list').innerHTML   = overdue.length   ? overdue.map(l   => overviewCard(l, 'overdue')).join('')   : (noDataMsg || '<div class="emi-col-empty">All clear ✓</div>');
   $('ov-closed-list').innerHTML    = closed.length    ? closed.map(l    => overviewCard(l, 'closed')).join('')    : (noDataMsg || '<div class="emi-col-empty">No closed loans</div>');
   $('ov-defaulted-list').innerHTML = defaulted.length ? defaulted.map(l => overviewCard(l, 'defaulted')).join('') : (noDataMsg || '<div class="emi-col-empty">No defaulted loans</div>');
+  $('ov-settled-list').innerHTML   = settled.length   ? settled.map(l   => overviewCard(l, 'settled')).join('')   : (noDataMsg || '<div class="emi-col-empty">No settled loans</div>');
 } catch(e) { console.error('renderAllOverview error:', e); }
 }
 
 // One colour ladder for every loan card, so a loan wears the same fill in the
-// All grid and in the New SIM list. Thresholds match the overdue ramp exactly:
-// defaulted → near-black, 90+/30+/1+ days overdue → darker reds, due today →
-// yellow. A future due date keeps the plain white card.
+// All grid, the Loans view and the New SIM list. Severity runs:
+// defaulted → near-black, settled → slate gray, 90+/30+/1+ days overdue → darker
+// reds, due today → yellow, closed → blue. A future due date keeps plain white.
 function loanCardFill(loan) {
   const plain = { bg: '', border: '', tc: '#1a1a1a', sc: '#888', label: '' };
   if (!loan) return plain;
-  if (loan.isDefaulted) return { bg: '#1A1A1A', border: '#1A1A1A', tc: '#fff', sc: 'rgba(255,255,255,0.75)', label: '⚠️ Defaulted' };
+  if (loan.isDefaulted || loan.status === 'Defaulted') return { bg: '#1A1A1A', border: '#1A1A1A', tc: '#fff', sc: 'rgba(255,255,255,0.75)', label: '⚠️ Defaulted' };
+  if (loan.isSettled || loan.status === 'Settled') return { bg: '#4F5B66', border: '#4F5B66', tc: '#fff', sc: 'rgba(255,255,255,0.75)', label: '🔘 Settled' };
   if (loan.emiCompleted || loan.status === 'Closed') return { bg: '#1565C0', border: '#1565C0', tc: '#fff', sc: 'rgba(255,255,255,0.75)', label: '✓ Closed' };
   const due = loan.nextEmiDate ? parseSheetDate(loan.nextEmiDate) : null;
   if (!due) return plain;
@@ -1085,13 +1102,17 @@ function overviewCard(l, type) {
   let rightDate = '';
 
   if (type === 'upcoming' || type === 'overdue') {
-    // Closed/defaulted labels belong to their own columns, not this one.
+    // Terminal labels belong to their own columns, not this one.
     rightDate = l.nextEmiDate ? 'Due: ' + fmtDisplayDate(l.nextEmiDate) : '—';
-    overdueLabel = (fill.label === '⚠️ Defaulted' || fill.label === '✓ Closed') ? '' : fill.label;
+    overdueLabel = (fill.label === '⚠️ Defaulted' || fill.label === '🔘 Settled' || fill.label === '✓ Closed') ? '' : fill.label;
   } else if (type === 'closed') {
     // Best case of the ladder: a finished loan is terminal-good → blue, the one
     // hue that stays distinct from red for every type of colour blindness.
     rightDate = '✓ Closed';
+  } else if (type === 'settled') {
+    // Device handed back to the shop: better than a write-off, worse than a
+    // clean close → slate gray.
+    rightDate = '🔘 Settled';
   } else {
     // Worst case: write-off → near-black, the darkest end of the ramp.
     rightDate = '⚠️ Defaulted';
@@ -1300,7 +1321,7 @@ async function selectOverviewLoan(loanId) {
     // money already taken off the customer read together.
     const recBannerEl = $('ov-recovery-banner');
     if (recBannerEl) {
-      const recAmt = isClosedOrDefaulted(loan) ? 0 : recoveryChargeOf(loanId, loan);
+      const recAmt = isTerminalLoan(loan) ? 0 : recoveryChargeOf(loanId, loan);
       recBannerEl.innerHTML = recAmt > 0 ? `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;margin:6px 0;background:#fdf0ed;border-radius:8px;border:0.5px solid #e8c8c8">
         <div style="font-size:13px;font-weight:500;color:#A32D2D">Recovery Charge</div>
         <div style="font-size:13px;font-weight:700;color:#A32D2D">${fmtAmt(recAmt)}</div>
@@ -1480,8 +1501,8 @@ async function selectOverviewLoan(loanId) {
       ['Extra EMI Received',           Mf(loan.extraEmiReceived)],
       ['Recovery Charge',              Mf(recoveryChargeOf(loan.loanId, loan))],
       ['Lock App Removed',             Boolf(loan.lockRemoved)],
-      ['Defaulted',                    Boolf(loan.isDefaulted)],
-      ['Default Comment',              Df(loan.defaultComment)],
+      ['Loan Status',                  loanStatusLabel(loan)],
+      ['Status Comment',               Df(loan.defaultComment)],
       ['Final ROI',                    Pctf(loan.finalRoi)],
       ['AK Share of EMI',              Mf(loan.akShareOfEmi)],
       ['AKS Share of EMI',             Mf(loan.aksShareOfEmi)],
@@ -1495,7 +1516,7 @@ async function selectOverviewLoan(loanId) {
       'Remaining Principal', 'Remaining Interest', 'Received Principal', 'Received Interest',
       'Late Payment Fine', 'Early Loan Closing Settlement', 'Extra EMI Received',
       'Recovery Charge',
-      'Default Comment', 'Final ROI', 'AK Share of EMI', 'AKS Share of EMI',
+      'Status Comment', 'Final ROI', 'AK Share of EMI', 'AKS Share of EMI',
       'Drive Link', 'Down Payment %',
     ]);
 
@@ -1539,8 +1560,8 @@ async function selectOverviewLoan(loanId) {
         return custCodes.length ? lockCodeLines(custCodes) : '—';
       })()],
       ['Lock App Removed', Boolf(loan.lockRemoved)],
-      ['Defaulted', Boolf(loan.isDefaulted)],
-      ['Default Comment', Df(loan.defaultComment)],
+      ['Loan Status', loanStatusLabel(loan)],
+      ['Status Comment', Df(loan.defaultComment)],
       ['Drive Link', (() => {
         let link = loan.driveLink;
         if (!link) {
@@ -1743,16 +1764,25 @@ function renderOverviewLoans() {
     const amtTxt = l.monthlyEmi ? fmtAmt(l.monthlyEmi) : '—';
     const cardIndent = sameDate ? 'margin-left:16px' : '';
     const rightShift = sameDate ? 'margin-left:-16px;' : '';
-    cardHtml += `<div class="emi-card" data-loanid="${l.loanId}" style="cursor:pointer;background:#0F6E56;border-left:3px solid rgba(255,255,255,0.3);border:1px solid #0F6E56;margin-bottom:4px;padding:8px 10px;${cardIndent}">
+    // Use the same status ladder as the All grid / New SIM cards so a loan ID
+    // wears its current status colour here too (closed, defaulted, overdue...).
+    const fill = loanCardFill(l);
+    const onDark = fill.tc === '#fff';
+    const sub = onDark ? 'rgba(255,255,255,0.75)' : 'rgba(0,0,0,0.6)';
+    const pillStyle = fill.bg
+      ? (onDark ? 'background:rgba(255,255,255,0.2);color:#fff' : `background:rgba(0,0,0,0.10);color:${fill.tc}`)
+      : 'background:#fff;color:#0F6E56';
+    const edge = fill.border || '#ddd';
+    cardHtml += `<div class="emi-card" data-loanid="${l.loanId}" style="cursor:pointer;background:${fill.bg};border:1px solid ${edge};border-left:3px solid ${edge};margin-bottom:4px;padding:8px 10px;${cardIndent}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;height:14px">
-        <span style="font-size:11px;font-weight:500;color:#fff;flex:0 0 auto;white-space:nowrap;line-height:14px">${l.billDate ? fmtDisplayDate(l.billDate) : '—'}</span>
+        <span style="font-size:11px;font-weight:500;color:${fill.tc};flex:0 0 auto;white-space:nowrap;line-height:14px">${l.billDate ? fmtDisplayDate(l.billDate) : '—'}</span>
         <div style="display:flex;flex:1;align-items:center;gap:8px;${rightShift}">
-          <span style="flex:0 0 172px;line-height:14px;text-align:center"><span style="font-size:10px;font-weight:600;color:#0F6E56;background:#fff;padding:0 6px;border-radius:8px;white-space:nowrap">${amtTxt}/mo</span></span>
-          <span style="font-weight:500;font-size:12px;color:#fff;flex:0 0 auto;line-height:14px">${l.customerName}</span>
-          <span style="font-size:11px;color:rgba(255,255,255,0.75);text-align:right;flex:1 1 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:14px">${l.model || ''}</span>
+          <span style="flex:0 0 172px;line-height:14px;text-align:center"><span style="font-size:10px;font-weight:600;${pillStyle};padding:0 6px;border-radius:8px;white-space:nowrap">${amtTxt}/mo</span></span>
+          <span style="font-weight:500;font-size:12px;color:${fill.tc};flex:0 0 auto;line-height:14px">${l.customerName}</span>
+          <span style="font-size:11px;color:${sub};text-align:right;flex:1 1 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:14px">${l.model || ''}</span>
         </div>
       </div>
-      ${commentRowHtml(l, 'rgba(255,255,255,0.75)', '420px')}
+      ${commentRowHtml(l, sub, '420px')}
     </div>`;
   }
   el.innerHTML = `<div style="font-size:12px;color:#888;margin-bottom:0.5rem">${loans.length} loan(s) sorted by bill date ▼</div>
@@ -1778,7 +1808,7 @@ function renderNewSimAlerts() {
     a.number.includes(q));
 
   if (!alerts.length) {
-    el.innerHTML = '<div class="emi-col-empty">No new mobile numbers on defaulted or overdue loans in the last '
+    el.innerHTML = '<div class="emi-col-empty">No new mobile numbers on defaulted, settled or overdue loans in the last '
       + NEW_SIM_DAYS + ' days.</div>';
     return;
   }
@@ -1787,7 +1817,7 @@ function renderNewSimAlerts() {
   // same loan's card in the normal columns. The card only carries what the view
   // does not already say: the loan, the new number, and when it was added.
   // "NEW SIM", the customer name (the loan ID already starts with it), the app
-  // code, and the overdue/defaulted label are all redundant here — the header
+  // code, and the overdue/defaulted/settled label are all redundant here — the header
   // names the view, and the fill colour already carries the status.
   const cards = alerts.map(a => {
     const model = a.loan.model || '';
@@ -1808,7 +1838,7 @@ function renderNewSimAlerts() {
     </div>`;
   }).join('');
 
-  el.innerHTML = `<div style="font-size:12px;color:#888;margin-bottom:0.5rem">${alerts.length} new number(s) on defaulted/overdue loans in the last ${NEW_SIM_DAYS} days — click one to open that loan.</div>
+  el.innerHTML = `<div style="font-size:12px;color:#888;margin-bottom:0.5rem">${alerts.length} new number(s) on defaulted/settled/overdue loans in the last ${NEW_SIM_DAYS} days — click one to open that loan.</div>
     <div style="overflow-x:auto;overflow-y:hidden"><div style="min-width:max-content">${cards}</div></div>`;
 }
 
@@ -2066,7 +2096,7 @@ function renderOverviewRevised() {
   const hasRevDates = filtered.filter(l => {
     // Revised dates (including Mobile Jabt) are irrelevant once a loan is
     // closed or defaulted — leave it out of this filter entirely.
-    if (isClosedOrDefaulted(l)) return false;
+    if (isTerminalLoan(l)) return false;
     const revs = S.revisedDates.filter(rd => rd.loanId === l.loanId);
     return revs.some(rd => {
       if (rd.note === 'Mobile Jabt') return true;
@@ -2126,7 +2156,7 @@ function renderOverviewPartials() {
     return;
   }
   el.innerHTML = `<div style="font-size:12px;color:#888;margin-bottom:0.5rem">${loans.length} loan(s) with partial payments</div>
-    <div style="display:flex;flex-direction:column;gap:6px">${loans.map(l => overviewCard(l, l.isDefaulted ? 'defaulted' : (l.emiCompleted||l.status==='Closed') ? 'closed' : 'upcoming')).join('')}</div>`;
+    <div style="display:flex;flex-direction:column;gap:6px">${loans.map(l => overviewCard(l, l.isDefaulted ? 'defaulted' : (l.isSettled||l.status==='Settled') ? 'settled' : (l.emiCompleted||l.status==='Closed') ? 'closed' : 'upcoming')).join('')}</div>`;
 }
 
 const _ovOverdueCollapsed = {};
@@ -2135,17 +2165,64 @@ window.__ovOverdueToggle = function(key) {
   renderOverviewOverdue();
 };
 
+// Loan IDs are "<customer prefix>/<n>". Count the IDs each customer has across
+// every loan (not just the overdue/search subset), so the tag beside a name can
+// show how many of that customer's IDs came before this one and how many there
+// are in total. IDs without a numeric suffix fall back to their sheet order.
+function customerLoanIdCounts(loans) {
+  const groups = new Map();
+  (loans || []).forEach(l => {
+    const id = String(l.loanId || '');
+    const slash = id.indexOf('/');
+    const key = (slash > -1 ? id.slice(0, slash) : String(l.customerName || id)).toUpperCase();
+    if (!key) return;
+    if (!groups.has(key)) groups.set(key, new Map());
+    const suffix = slash > -1 ? parseInt(id.slice(slash + 1), 10) : NaN;
+    if (!groups.get(key).has(id)) groups.get(key).set(id, Number.isFinite(suffix) ? suffix : NaN);
+  });
+  const stats = new Map();
+  groups.forEach(byId => {
+    const entries = [...byId.entries()].sort((a, b) => {
+      const an = Number.isFinite(a[1]), bn = Number.isFinite(b[1]);
+      if (an && bn && a[1] !== b[1]) return a[1] - b[1];
+      return a[0].localeCompare(b[0]);
+    });
+    entries.forEach(([id, num], idx) => {
+      const before = Number.isFinite(num)
+        ? entries.filter(e => Number.isFinite(e[1]) && e[1] < num).length
+        : idx;
+      stats.set(id, { before: before, total: entries.length });
+    });
+  });
+  return stats;
+}
+
 function renderOverviewOverdue() {
   const el = $('ov-overdue-view');
   if (!el) return;
   const source = (S.sheetLoans && S.sheetLoans.length) ? S.sheetLoans : [];
+  const q = ($('ov-search') ? $('ov-search').value : '').toLowerCase();
+  const loanCounts = customerLoanIdCounts(source);
+  // Fixed column widths shared by every card: the badge text and customer name
+  // both move left when these shrink, while their columns stay aligned across
+  // all indentation levels.
+  const revBadgeWidth = 130;
+  const idTagWidth = 42;
   const today = new Date(); today.setHours(0,0,0,0);
   const overdue = source.filter(l => {
-    if (l.isDefaulted || l.emiCompleted || l.status === 'Closed') return false;
+    if (q && !overviewMatches(l, q, overviewSearchScope())) return false;
+    if (l.isDefaulted || l.isSettled || l.status === 'Defaulted' || l.status === 'Settled'
+        || l.emiCompleted || l.status === 'Closed') return false;
     if (!l.nextEmiDate) return false;
     const due = new Date(l.nextEmiDate); due.setHours(0,0,0,0);
     return due < today;
   });
+  if (!overdue.length) {
+    el.innerHTML = q
+      ? '<div class="emi-col-empty">No overdue loans match your search</div>'
+      : '<div class="emi-col-empty">All clear ✓</div>';
+    return;
+  }
   const less30 = [], over30 = [], over90 = [];
   overdue.forEach(l => {
     const due = new Date(l.nextEmiDate); due.setHours(0,0,0,0);
@@ -2156,32 +2233,47 @@ function renderOverviewOverdue() {
   });
   const sortSection = arr => arr.sort((a, b) => {
     const da = new Date(a.nextEmiDate||0), db = new Date(b.nextEmiDate||0);
-    return db - da || (a.customerName||'').localeCompare(b.customerName||'');
+    if (db - da) return db - da;
+    // Newest due date first, then Locking App alphabetically. Customer and
+    // loan ID are only tie-breakers inside the same date + app group.
+    return String(a.lockingApp||'').trim().localeCompare(String(b.lockingApp||'').trim())
+      || (a.customerName||'').localeCompare(b.customerName||'')
+      || String(a.loanId||'').localeCompare(String(b.loanId||''));
   });
   sortSection(less30); sortSection(over30); sortSection(over90);
 
   function sectionHtml(label, key, color, bg, icon, items) {
     const collapsed = _ovOverdueCollapsed[key];
-    // Group contiguous items by due date
+    // Two-level grouping: due date first, Locking App within it. The due date
+    // itself is printed only on the first card of each date group.
     let cardHtml = '';
     for (let i = 0; i < items.length; i++) {
       const l = items[i];
-      const sameDate = i > 0 && l.nextEmiDate === items[i-1].nextEmiDate;
+      const prev = i > 0 ? items[i-1] : null;
+      const sameDate = !!prev && l.nextEmiDate === prev.nextEmiDate;
+      const sameLock = sameDate && String(l.lockingApp||'').trim().toLowerCase() === String(prev.lockingApp||'').trim().toLowerCase();
+      // First loan of a due-date group sits at 0, first loan of a Locking App
+      // group at 16px, and any further loans of that group at 32px.
+      const indentPx = !sameDate ? 0 : sameLock ? 32 : 16;
       const nextEmi = (l.numReceivedEmi || 0) + 1;
       const jabtRecord = (S.revisedDates||[]).find(rd => rd.loanId === l.loanId && rd.note === 'Mobile Jabt');
       let revBadge;
       if (jabtRecord) {
-        revBadge = `<span style="flex:0 0 172px;line-height:14px;text-align:center"><span style="font-size:10px;font-weight:600;color:${color};background:#fff;padding:0 6px;border-radius:8px;white-space:nowrap">Mobile Jabt</span></span>`;
+        revBadge = `<span style="flex:0 0 ${revBadgeWidth}px;margin-left:-6px;line-height:14px;text-align:center"><span style="font-size:10px;font-weight:600;color:${color};background:#fff;padding:0 6px;border-radius:8px;white-space:nowrap">Mobile Jabt</span></span>`;
       } else {
         const revDates = (S.revisedDates||[]).filter(rd => rd.loanId === l.loanId && rd.emiNum === nextEmi && rd.revisedDate);
         const revDateStr = revDates.length ? fmtDisplayDate(revDates[revDates.length-1].revisedDate) : '';
         const revPassed = revDates.length && parseSheetDate(revDates[revDates.length-1].revisedDate) < today;
         revBadge = revDateStr
-          ? `<span style="flex:0 0 172px;line-height:14px;text-align:center"><span style="font-size:10px;font-weight:600;color:${color};background:#fff;padding:0 6px;border-radius:8px;white-space:nowrap">${revPassed ? '❌ ' : ''}Rev: ${revDateStr}</span></span>`
-          : '<span style="flex:0 0 172px;line-height:14px"></span>';
+          ? `<span style="flex:0 0 ${revBadgeWidth}px;margin-left:-6px;line-height:14px;text-align:center"><span style="font-size:10px;font-weight:600;color:${color};background:#fff;padding:0 6px;border-radius:8px;white-space:nowrap">${revPassed ? '❌ ' : ''}Rev: ${revDateStr}</span></span>`
+          : `<span style="flex:0 0 ${revBadgeWidth}px;margin-left:-6px;line-height:14px"></span>`;
       }
-      const cardIndent = sameDate ? 'margin-left:16px' : '';
-      const rightShift = sameDate ? 'margin-left:-16px;' : '';
+      const cardIndent = indentPx ? `margin-left:${indentPx}px` : '';
+      const rightShift = indentPx ? `margin-left:-${indentPx}px;` : '';
+      // Fixed-width date / count slots keep Revised Date and customer name in
+      // the same column on every card, whatever the indentation or digit count.
+      const idStats = loanCounts.get(l.loanId) || { before: 0, total: 0 };
+      const idTag = `<span style="font-size:11px;font-weight:600;color:rgba(255,255,255,0.85);flex:0 0 ${idTagWidth}px;text-align:right;line-height:14px;white-space:nowrap;margin-left:-4px;margin-right:-4px">(${idStats.before},${idStats.total})</span>`;
       // One 12px line: customer name | bill date | Locking App | device name.
       // Customer name and Locking App are bold; bill date and device name are
       // not. `  |  ` is a flex gap either side of the pipe. An empty value
@@ -2197,10 +2289,11 @@ function renderOverviewOverdue() {
       const sepAfterName   = (leadHtml && l.customerName) ? pipe : '';
       const sepBeforeModel = (leadHtml && modelTxt) ? pipe : '';
       cardHtml += `<div class="emi-card overdue" data-loanid="${l.loanId}" style="cursor:pointer;background:${color};border-left:3px solid rgba(255,255,255,0.3);border:1px solid ${color};margin-bottom:4px;padding:8px 10px;${cardIndent}">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;height:14px">
-          <span style="font-size:11px;font-weight:500;color:#fff;flex:0 0 auto;white-space:nowrap;line-height:14px">${l.nextEmiDate ? fmtDisplayDate(l.nextEmiDate) : '—'}</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;height:14px">
+          <span style="font-size:11px;font-weight:500;color:#fff;flex:0 0 68px;white-space:nowrap;line-height:14px">${sameDate ? '' : (l.nextEmiDate ? fmtDisplayDate(l.nextEmiDate) : '—')}</span>
           <div style="display:flex;flex:1;align-items:center;gap:8px;${rightShift}">
             ${revBadge}
+            ${idTag}
             <span style="font-weight:700;font-size:12px;color:#fff;flex:0 0 auto;line-height:14px">${l.customerName}</span>${sepAfterName}${leadHtml}${sepBeforeModel}
             <span style="font-size:12px;font-weight:400;color:rgba(255,255,255,0.75);text-align:left;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:14px">${modelTxt}</span>
           </div>

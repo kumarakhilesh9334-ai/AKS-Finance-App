@@ -270,8 +270,10 @@ async function generateMessages() {
       const name  = loan.customerName || '';
       const phone = loan.phone || '';
       if (!phone) return;
-      // Skip defaulted loans entirely — no messages for bad loans
-      if (loan.isDefaulted) return;
+      // Skip terminal bad states entirely — no messages for defaulted or
+      // settled loans (device handed back to the shop).
+      if (loan.isDefaulted || loan.isSettled
+          || loan.status === 'Defaulted' || loan.status === 'Settled') return;
       const li    = loan.loanId || '';
 
       const loanTemplates = {

@@ -202,6 +202,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
 
 /* ── EMI additional states ────────────────────────────────────────────── */
 .emi-loan-row.defaulted{border-left:3px solid #1A1A1A}
+.emi-loan-row.settled{border-left:3px solid #4F5B66}
 .emi-loan-row.no-action{cursor:default;opacity:0.6}
 .emi-loan-row.no-action:hover{background:#fff;border-color:#e5e5e5}
 .emi-late-pill{font-size:11px;background:#FAEEDA;color:#633806;border-radius:20px;padding:1px 8px}
@@ -215,6 +216,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
 .partials-hd{background:#FFF0E6;color:#A32D2D}
 .closed-hd{background:#E3EEFB;color:#0D47A1}
 .defaulted-hd{background:#ECECEC;color:#1A1A1A}
+.settled-hd{background:#EEF1F3;color:#37474F}
 .emi-col-body{padding:8px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:460px;flex:1}
 .emi-col-empty{text-align:center;padding:1.35rem .75rem;margin:6px;color:#5f6368;font-size:13px;border:1px dashed #dcdcd8;border-radius:10px;background:#fcfcfb}
 
@@ -229,6 +231,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
 .emi-card.upcoming{border-left:3px solid #0F6E56}
 .emi-card.overdue{border-left:3px solid #A32D2D}
 .emi-card.defaulted{border-left:3px solid #1A1A1A}
+.emi-card.settled{border-left:3px solid #4F5B66}
 .emi-card.closed{border-left:3px solid #1565C0}
 .emi-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:2px}
 .emi-card-id{font-size:12px;font-weight:600;color:#534AB7}
@@ -268,6 +271,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
 .loan-summary-card.overdue{border-left:3px solid #A32D2D}
 .loan-summary-card.upcoming{border-left:3px solid #0F6E56}
 .loan-summary-card.defaulted{border-left:3px solid #1A1A1A}
+.loan-summary-card.settled{border-left:3px solid #4F5B66}
 .loan-summary-card.closed{border-left:3px solid #1565C0}
 .loan-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:2px}
 .loan-expand-hint{font-size:11px;color:#534AB7;margin-left:auto;cursor:pointer;white-space:nowrap}
@@ -285,7 +289,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
 .running-hd{background:#E8F0FE;color:#1a56db}
 
 /* ── FIVE-COLUMN LAYOUT (Overview tab) ──────────────────────────── */
-.emi-five-col{display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1fr;gap:0.75rem;margin-bottom:0.75rem}
+.emi-five-col{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0.75rem;margin-bottom:0.75rem}
 @media(orientation:portrait){.emi-five-col{grid-template-columns:1fr}}
 
 /* ── STOCK PILL TABS (like the All Loans tab strip) ─────────────── */
@@ -583,7 +587,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
   }
   .mob-three-tab.active { background: #534AB7; color: #fff; }
 
-  /* All Overview: five-tab switcher */
+  /* All Overview: six-tab switcher */
   .emi-five-col { display: block; }
   .emi-five-col .emi-col-wrap { display: none; }
   .emi-five-col .emi-col-wrap.mob-active { display: flex; }
@@ -703,7 +707,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
   .ls-left .emi-three-col { display: block; }
   .ls-left .emi-three-col .emi-col-wrap { display: none; }
   .ls-left .emi-three-col .emi-col-wrap.mob-active { display: flex; }
-  /* Overview tab: show 5-tab switcher and single column */
+  /* Overview tab: show 6-tab switcher and single column */
   .ls-left .emi-five-col { display: block; }
   .ls-left .emi-five-col .emi-col-wrap { display: none; }
   .ls-left .emi-five-col .emi-col-wrap.mob-active { display: flex; }
