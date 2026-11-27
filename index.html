@@ -13,7 +13,7 @@
   if (location.protocol === 'http:' || location.protocol === 'https:')
     document.write('<link rel="manifest" href="manifest.json">');
 </script>
-<link rel="stylesheet" href="css/styles.css?v=34">
+<link rel="stylesheet" href="css/styles.css?v=35">
 <style>
   #install-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:99999;align-items:center;justify-content:center}
   #install-overlay.show{display:flex}
@@ -254,18 +254,19 @@
         </div>
         <div class="ls-right">
           <div class="card" id="ov-detail" style="display:none">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem">
-              <div>
-                <div style="font-size:14px;font-weight:600;color:#534AB7" id="ov-detail-loanid"></div>
-                <div style="font-size:12px;color:#888;margin-top:2px" id="ov-detail-sub"></div>
+            <div class="ov-detail-head">
+              <div class="ov-detail-head-row">
+                <div>
+                  <div style="font-size:14px;font-weight:600;color:#534AB7" id="ov-detail-loanid"></div>
+                  <div style="font-size:12px;color:#888;margin-top:2px" id="ov-detail-sub"></div>
+                </div>
+                <div id="ov-detail-collect" style="text-align:center;display:none">
+                  <div style="font-size:14px;font-weight:600;color:#534AB7" id="ov-detail-collect-main"></div>
+                  <div style="font-size:12px;color:#888;margin-top:2px" id="ov-detail-collect-sub"></div>
+                </div>
+                <button class="btn btn-sm" onclick="closeOverviewDetail()">✕ Close</button>
               </div>
-              <div id="ov-detail-collect" style="text-align:center;display:none">
-                <div style="font-size:14px;font-weight:600;color:#534AB7" id="ov-detail-collect-main"></div>
-                <div style="font-size:12px;color:#888;margin-top:2px" id="ov-detail-collect-sub"></div>
-              </div>
-              <button class="btn btn-sm" onclick="closeOverviewDetail()">✕ Close</button>
             </div>
-            <div class="divider" style="margin-bottom:0.75rem"></div>
             <div id="ov-emi-slots-wrap" style="margin-bottom:0.75rem">
               <div style="font-size:12px;font-weight:500;color:#534AB7;margin-bottom:6px">EMI history</div>
               <div id="ov-emi-slots"></div>
@@ -689,12 +690,12 @@
 <!-- ── SCRIPTS (order matters) ────────────────────────────────────────── -->
 <script src="js/state.js?v=19"></script>
 <script src="js/ui.js?v=1"></script>
-<script src="js/version.js?v=12"></script>
+<script src="js/version.js?v=13"></script>
 <script src="js/snapshot.js?v=10"></script>
 <script src="js/auth.js?v=12"></script>
 <script src="js/nav.js?v=12"></script>
 <script src="js/loans.js?v=13"></script>
-<script src="js/emi.js?v=57"></script>
+<script src="js/emi.js?v=58"></script>
 <script src="js/approvals.js?v=21"></script>
 <script src="js/my-subs.js?v=4"></script>
 <script src="js/emi-messages.js?v=21"></script>

@@ -1220,8 +1220,15 @@ async function selectOverviewLoan(loanId) {
     const detail = $('ov-detail');
     detail.style.display = 'block';
     if ($('ov-detail-ph')) $('ov-detail-ph').style.display = 'none';
-    if (window.matchMedia('(orientation: portrait)').matches)
+    // Start every loan at the top, otherwise switching cards while scrolled
+    // opens the next detail halfway down. The sticky header stays pinned.
+    if (window.matchMedia('(orientation: portrait)').matches) {
+      detail.scrollTop = 0;
       detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+      const scroller = document.querySelector('#page-all-loans .ls-right');
+      if (scroller) scroller.scrollTop = 0;
+    }
 
     const akPct  = Math.round((loan.akShare  || 0) * 100);
     const aksPct = Math.round((loan.aksShare || 0) * 100);

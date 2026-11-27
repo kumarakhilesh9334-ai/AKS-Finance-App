@@ -648,21 +648,18 @@ function stockAddOrder_(ss, p) {
   const missing = Object.keys(cols).filter(k => cols[k] < 0);
   if (missing.length) return {ok:false, error:stockMissingCols_(missing)};
 
-  const orderDate   = String(p.orderDate   == null ? '' : p.orderDate).trim();
-  const device      = String(p.device      == null ? '' : p.device).trim();
-  const brand       = String(p.brand       == null ? '' : p.brand).trim();
-  const model       = String(p.model       == null ? '' : p.model).trim();
-  const specs       = String(p.specs       == null ? '' : p.specs).trim();
-  const marketplace = String(p.marketplace == null ? '' : p.marketplace).trim();
-  const paidBy      = String(p.paidBy      == null ? '' : p.paidBy).trim();
-  const cost        = parseFloat(p.costPrice);
-  if (!orderDate || !device || !brand || !model || !specs || !marketplace || !paidBy) {
-    return {ok:false, error:'All order fields are required'};
-  }
-  if (isNaN(cost)) return {ok:false, error:'Cost Price must be a number'};
+  const orderDate   = requireText_('Order Date', p.orderDate);
+  const device      = requireText_('Device', p.device);
+  const brand       = requireText_('Brand', p.brand);
+  const model       = requireText_('Model', p.model);
+  const specs       = requireText_('Specification', p.specs);
+  const marketplace = requireText_('Marketplace', p.marketplace);
+  const paidBy      = requireText_('Paid By', p.paidBy);
+  const cost        = requireNum_('Cost Price', p.costPrice, {min:0});
+  const vOrderDate = requireSheetDate_('Order Date', orderDate, false);
 
   const row = new Array(headers.length).fill('');
-  row[cols['Order Date']]  = fmtDateFromYMD(orderDate);
+  row[cols['Order Date']]  = vOrderDate;
   row[cols['Device']]      = device;
   row[cols['Brand']]       = brand;
   row[cols['Model']]       = model;
@@ -720,13 +717,13 @@ function stockMarkDelivered_(ss, p) {
     return {ok:false, error:'This row changed. Refresh the Stock tab and try again.'};
   }
 
-  const deliveryDate = String(p.deliveryDate == null ? '' : p.deliveryDate).trim();
-  const imei1 = String(p.imei1 == null ? '' : p.imei1).trim();
-  const imei2 = String(p.imei2 == null ? '' : p.imei2).trim();
-  if (!deliveryDate) return {ok:false, error:'Delivery Date is required'};
-  if (!imei1) return {ok:false, error:'IMEI_1 is required'};
+  const deliveryDate = requireText_('Delivery Date', p.deliveryDate);
+  const imei1 = requireText_('IMEI_1', p.imei1);
+  const imei2 = requireText_('IMEI_2', p.imei2, {allowBlank:true});
+  const vDeliveryDate = requireSheetDate_('Delivery Date', deliveryDate, false);
+  setTextFormat_(sheet, rowNum, [cols['IMEI_1'] + 1, imei2Col >= 0 ? imei2Col + 1 : -1]);
 
-  sheet.getRange(rowNum, cols['Delivery Date'] + 1).setValue(fmtDateFromYMD(deliveryDate));
+  sheet.getRange(rowNum, cols['Delivery Date'] + 1).setValue(vDeliveryDate);
   sheet.getRange(rowNum, cols['IMEI_1'] + 1).setValue(imei1);
   if (imei2Col >= 0) sheet.getRange(rowNum, imei2Col + 1).setValue(imei2);
   return {ok:true};
@@ -750,16 +747,16 @@ function stockMarkSold_(ss, p) {
   if (missing.length) return {ok:false, error:stockMissingCols_(missing)};
   const billingCol = stockCol_(headers, ['Billing Date']);   // optional column
 
-  const imei1 = String(p.imei1 == null ? '' : p.imei1).trim();
-  if (!imei1) return {ok:false, error:'IMEI_1 is required'};
-  const sellingDate  = String(p.sellingDate  == null ? '' : p.sellingDate).trim();
-  const customerName = String(p.customerName == null ? '' : p.customerName).trim();
-  const paymentMode  = String(p.paymentMode  == null ? '' : p.paymentMode).trim();
-  const price = parseFloat(p.sellingPrice);
-  if (isNaN(price)) return {ok:false, error:'Selling Price must be a number'};
-  if (!sellingDate) return {ok:false, error:'Selling Date is required'};
-  if (!customerName) return {ok:false, error:'Customer Name is required'};
-  if (!paymentMode) return {ok:false, error:'Payment Mode is required'};
+  // Validate every field before the first write — an invalid billing date must
+  // not leave the price/date/customer columns written on their own.
+  const imei1        = requireText_('IMEI_1', p.imei1);
+  const sellingDate  = requireText_('Selling Date', p.sellingDate);
+  const customerName = requireText_('Customer Name', p.customerName);
+  const paymentMode  = requireText_('Payment Mode', p.paymentMode);
+  const billingDate  = requireText_('Billing Date', p.billingDate, {allowBlank:true});
+  const price = requireNum_('Selling Price', p.sellingPrice, {min:0});
+  const vSellingDate = requireSheetDate_('Selling Date', sellingDate, false);
+  const vBillingDate = billingDate ? requireSheetDate_('Billing Date', billingDate, false) : '';
 
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return {ok:false, error:'IMEI not found in available stock'};
@@ -775,13 +772,10 @@ function stockMarkSold_(ss, p) {
   }
 
   sheet.getRange(rowNum, cols['Selling Price'] + 1).setValue(price);
-  sheet.getRange(rowNum, cols['Selling Date'] + 1).setValue(fmtDateFromYMD(sellingDate));
+  sheet.getRange(rowNum, cols['Selling Date'] + 1).setValue(vSellingDate);
   sheet.getRange(rowNum, cols['Customer Name'] + 1).setValue(customerName);
   sheet.getRange(rowNum, cols['Payment Mode'] + 1).setValue(paymentMode);
-  if (billingCol >= 0) {
-    const billingDate = String(p.billingDate == null ? '' : p.billingDate).trim();
-    sheet.getRange(rowNum, billingCol + 1).setValue(billingDate ? fmtDateFromYMD(billingDate) : '');
-  }
+  if (billingCol >= 0) sheet.getRange(rowNum, billingCol + 1).setValue(vBillingDate);
   return {ok:true};
 }
 
@@ -800,10 +794,9 @@ function stockMarkActivation_(ss, p) {
   const missing = Object.keys(cols).filter(k => cols[k] < 0);
   if (missing.length) return {ok:false, error:stockMissingCols_(missing)};
 
-  const imei1 = String(p.imei1 == null ? '' : p.imei1).trim();
-  if (!imei1) return {ok:false, error:'IMEI_1 is required'};
-  const activationDate = String(p.activationDate == null ? '' : p.activationDate).trim();
-  if (!activationDate) return {ok:false, error:'Activation Date is required'};
+  const imei1 = requireText_('IMEI_1', p.imei1);
+  const activationDate = requireText_('Activation Date', p.activationDate);
+  const vActivationDate = requireSheetDate_('Activation Date', activationDate, false);
 
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return {ok:false, error:'IMEI not found in available stock'};
@@ -818,7 +811,7 @@ function stockMarkActivation_(ss, p) {
     return {ok:false, error:'IMEI not found in available stock (it may already be sold).'};
   }
 
-  sheet.getRange(rowNum, cols['Activation date'] + 1).setValue(fmtDateFromYMD(activationDate));
+  sheet.getRange(rowNum, cols['Activation date'] + 1).setValue(vActivationDate);
   return {ok:true};
 }
 
@@ -1031,6 +1024,34 @@ function doPost(e) {
     // ── Save new loan submission ──────────────────────────────────────
     if (payload.action === 'saveLoan') {
       const p = payload.item, d = p.data;
+      // Validate first — a rejected field must not leave a partial row behind.
+      const vPrice     = requireNum_('Mobile amount', d.price, {min:0});
+      const vDown      = requireNum_('Down payment', d.downPayment, {min:0});
+      const vPfee      = requireNum_('Processing fee', d.processingFee, {min:0});
+      const vInterest  = requireNum_('Interest', d.interest, {min:0});
+      const vTenure    = requireInt_('EMI Duration', d.tenure, {min:1});
+      const vAppLock   = requireNum_('App lock charge', d.appLockCharge, {min:0});
+      const vAkShare   = requireNum_('AK Share', d.akShare, {min:0, max:100});
+      const vRoi       = requireNum_('Rate of Interest', d.rateOfInterest, {min:0});
+      const vBillDate  = requireSheetDate_('Bill Date', d.billDate, false);
+      const vEmiStart  = requireSheetDate_('EMI Start Date', d.emiStart, false);
+      const vCustomer  = requireText_('Customer Name', d.customerName, {allowBlank:true});
+      const vPhone     = requireText_('Customer mobile no', d.phone, {allowBlank:true});
+      const vIdNum     = requireText_('Customer AADHAR / PAN', d.idNum, {allowBlank:true});
+      const vModel     = requireText_('Mobile model', d.model, {allowBlank:true});
+      const vDevice    = requireText_('Device Type', d.deviceType, {allowBlank:true});
+      const vGuarantor = requireText_('Guarantor/ Alternate no/ Comments', d.guarantor, {allowBlank:true});
+      const vLockingApp= requireText_('Locking App', d.lockingApp, {allowBlank:true});
+      const vLockCode  = requireText_('Lock App Code', d.lockAppCode, {allowBlank:true});
+      const vReassign  = requireText_('LockCodeReassign', d.lockCodeReassign ? JSON.stringify(d.lockCodeReassign) : '', {allowBlank:true});
+      const vYob       = requireText_('YOB', d.yob, {allowBlank:true});
+      const vLandlord  = requireText_('Landlord', d.landlord, {allowBlank:true});
+      const vHusband   = requireText_('Husband', d.husband, {allowBlank:true});
+      const vFather    = requireText_('Father', d.father, {allowBlank:true});
+      const vPincode   = requireText_('Pincode', d.pincode, {allowBlank:true});
+      const vDistrict  = requireText_('District', d.district, {allowBlank:true});
+      const vArea      = requireText_('Area', d.area, {allowBlank:true});
+      const vColony    = requireText_('Colony', d.colony, {allowBlank:true});
       const headers = [
         'ID','Status','SubmittedBy','SubmittedAt','Note',
         'Bill Date','Customer Name','Customer mobile no','Customer AADHAR / PAN',
@@ -1055,15 +1076,19 @@ function doPost(e) {
       if (!String(sheet.getRange(1, 30).getValue() || '').trim()) sheet.getRange(1, 30).setValue('District');
       if (!String(sheet.getRange(1, 31).getValue() || '').trim()) sheet.getRange(1, 31).setValue('Area');
       if (!String(sheet.getRange(1, 32).getValue() || '').trim()) sheet.getRange(1, 32).setValue('Colony');
+      const rowNum = sheet.getLastRow() + 1;
+      // Plain text BEFORE the write: phone, Aadhaar/PAN, guarantor, lock code
+      // and pincode can all start with 0 and must not become numbers.
+      setTextFormat_(sheet, rowNum, [8, 9, 18, 23, 29]);
       sheet.appendRow([
         p.id, p.status, p.submittedBy, p.submittedAt, '',
-        fmtDateFromYMD(d.billDate), d.customerName||'', d.phone||'', d.idNum||'',
-        d.model||'', d.deviceType||'', d.price||0, d.downPayment||0, d.processingFee||0,
-        d.interest||0, d.tenure||0, fmtDateFromYMD(d.emiStart),
-        d.guarantor||'', d.appLockCharge||0, (d.akShare||0)/100,
-        (d.rateOfInterest||0)/100, d.lockingApp||'', d.lockAppCode||'',
-        d.lockCodeReassign ? JSON.stringify(d.lockCodeReassign) : '',
-        d.yob||'', d.landlord||'', d.husband||'', d.father||'', d.pincode||'', d.district||'', d.area||'', d.colony||''
+        vBillDate, vCustomer, vPhone, vIdNum,
+        vModel, vDevice, vPrice, vDown, vPfee,
+        vInterest, vTenure, vEmiStart,
+        vGuarantor, vAppLock, vAkShare/100,
+        vRoi/100, vLockingApp, vLockCode,
+        vReassign,
+        vYob, vLandlord, vHusband, vFather, vPincode, vDistrict, vArea, vColony
       ]);
       // Lean response — client updates its local pending list itself.
       return jsonResponse({ok:true});
@@ -1084,44 +1109,57 @@ function doPost(e) {
       const sheet = ensureSheet(ss, UNAPP_EMI_SHEET, headers);
       ensureEmiCols_(sheet);
 
-      // EMI_ID = LoanID_EMINumber  e.g. Roshan0070/1_5
-      const emiId = (d.loanId||'') + '_' + (d.emiNum||'');
+      // Validate first — a rejected field must not leave a partial row behind.
+      const vEmiNum     = requireInt_('EMI Number', d.emiNum, {min:1});
+      const vAmount     = requireNum_('Amount', d.amount, {min:0});
+      const vExpected   = requireNum_('Expected Amount', d.expectedAmount, {min:0});
+      const vDate       = requireSheetDate_('Payment Date', d.date, false);
+      const vScheduled  = requireSheetDate_('Scheduled Date', d.scheduledDate, true);
+      const vLoanId     = requireText_('Loan ID', d.loanId);
+      const vCustomer   = requireText_('Customer Name', d.customerName, {allowBlank:true});
+      const vModel      = requireText_('Mobile Model', d.model, {allowBlank:true});
+      const vReason     = requireText_('MISC Type', d.reason, {allowBlank:true});
+      const vModeRaw    = requireText_('Payment Mode', d.mode, {allowBlank:true});
+      const vNotes      = requireText_('Notes', d.notes, {allowBlank:true});
 
-      // Get EMI start date from master Data sheet
+      // EMI_ID = LoanID_EMINumber  e.g. Roshan0070/1_5
+      const emiId = vLoanId + '_' + vEmiNum;
+
+      // Get EMI start date from master Data sheet when the client did not send one.
       let emiStartDate = '';
       const ds = ss.getSheetByName(DATA_SHEET);
       if (ds && ds.getLastRow() > 1) {
         const ids = ds.getRange(2, C.loanId+1, ds.getLastRow()-1, 1).getValues();
         for (let i=0;i<ids.length;i++){
-          if (String(ids[i][0]).trim()===String(d.loanId||'').trim()){
+          if (String(ids[i][0]).trim()===vLoanId){
             // Read just the one needed cell instead of the whole ~93-col row.
             emiStartDate = ds.getRange(i+2, C.emiStartDate+1).getValue();
             break;
           }
         }
       }
+      const vEmiStart = requireSheetDate_('EMI Start Date', d.emiStartDate || emiStartDate, true);
 
-      // Format dates as DD-Mon-YY
-      const receivedDateFmt = fmtDateFromYMD(d.date||'');
-      // Use frontend scheduledDate if provided, otherwise compute from Data sheet
-      let emiDateFmt = d.scheduledDate ? fmtDate(parseFlexDate(d.scheduledDate)) : '';
-      if (!emiDateFmt && emiStartDate && d.emiNum) {
-        const sd = new Date(emiStartDate);
-        if (!isNaN(sd)) {
-          sd.setMonth(sd.getMonth() + (d.emiNum - 1));
+      // Use frontend scheduledDate if provided, otherwise compute from the
+      // validated EMI start date. All dates are written as DD-Mon-YY strings.
+      let emiDateFmt = vScheduled;
+      if (!emiDateFmt && vEmiStart) {
+        const sd = parseFlexDate(vEmiStart);
+        if (sd && !isNaN(sd)) {
+          sd.setMonth(sd.getMonth() + (vEmiNum - 1));
           emiDateFmt = fmtDate(sd);
         }
       }
 
-      const misc     = (d.amount||0) - (d.expectedAmount||0);
-      const received = d.received !== false; // default TRUE
-      const miscType = d.reason || '';
+      const misc     = vAmount - vExpected;
+      const received = d.received === undefined || d.received === null ? true : requireBool_('Received', d.received);
+      const miscType = vReason;
 
       sheet.appendRow([
         p.id, p.status, p.submittedBy, p.submittedAt, '',
-        emiId, d.customerName||'', d.model||'', d.emiStartDate||'', d.emiNum||'',
-        emiDateFmt, d.loanId||'', received, receivedDateFmt, misc, d.amount||0, miscType,
-        d.mode||'Cash', d.notes||''
+        emiId, vCustomer, vModel, vEmiStart, vEmiNum,
+        emiDateFmt, vLoanId, received, vDate, misc, vAmount, miscType,
+        vModeRaw || 'Cash', vNotes
       ]);
       // Lean response — client updates its local pending list itself.
       return jsonResponse({ok:true});
@@ -1138,30 +1176,62 @@ function doPost(e) {
       for (let i=1;i<rows.length;i++){
         if (String(rows[i][0])===String(id)){
           if (type==='loan'){
+            // Validate before setValues so a rejected field cannot partially edit the row.
+            const vPrice     = requireNum_('Mobile amount', d.price, {min:0});
+            const vDown      = requireNum_('Down payment', d.downPayment, {min:0});
+            const vPfee      = requireNum_('Processing fee', d.processingFee, {min:0});
+            const vInterest  = requireNum_('Interest', d.interest, {min:0});
+            const vTenure    = requireInt_('EMI Duration', d.tenure, {min:1});
+            const vAppLock   = requireNum_('App lock charge', d.appLockCharge, {min:0});
+            const vAkShare   = requireNum_('AK Share', d.akShare, {min:0, max:100});
+            const vRoi       = requireNum_('Rate of Interest', d.rateOfInterest, {min:0});
+            const vBillDate  = requireSheetDate_('Bill Date', d.billDate, false);
+            const vEmiStart  = requireSheetDate_('EMI Start Date', d.emiStart, false);
+            const vCustomer  = requireText_('Customer Name', d.customerName, {allowBlank:true});
+            const vPhone     = requireText_('Customer mobile no', d.phone, {allowBlank:true});
+            const vIdNum     = requireText_('Customer AADHAR / PAN', d.idNum, {allowBlank:true});
+            const vModel     = requireText_('Mobile model', d.model, {allowBlank:true});
+            const vDevice    = requireText_('Device Type', d.deviceType, {allowBlank:true});
+            const vGuarantor = requireText_('Guarantor/ Alternate no/ Comments', d.guarantor, {allowBlank:true});
+            const vLockingApp= requireText_('Locking App', d.lockingApp, {allowBlank:true});
+            const vLockCode  = requireText_('Lock App Code', d.lockAppCode, {allowBlank:true});
             // Sheet: BillDate(5), CustomerName(6), Phone(7), Aadhaar(8),
             // Model(9), DeviceType(10), Price(11), DownPayment(12), ProcessingFee(13),
             // Interest(14), Tenure(15), EmiStart(16), Guarantor(17), AppLock(18), AKShare(19),
             // RateOfInterest(20), LockingApp(21), LockAppCode(22)
+            setTextFormat_(sheet, i+1, [8, 9, 18, 23]);
             sheet.getRange(i+1,6,1,18).setValues([[
-              fmtDateFromYMD(d.billDate),d.customerName||'',d.phone||'',d.idNum||'',
-              d.model||'',d.deviceType||'',d.price||0,d.downPayment||0,d.processingFee||0,
-              d.interest||0,d.tenure||0,fmtDateFromYMD(d.emiStart),
-              d.guarantor||'',d.appLockCharge||0,(d.akShare||0)/100,(d.rateOfInterest||0)/100,
-              d.lockingApp||'',d.lockAppCode||''
+              vBillDate,vCustomer,vPhone,vIdNum,
+              vModel,vDevice,vPrice,vDown,vPfee,
+              vInterest,vTenure,vEmiStart,
+              vGuarantor,vAppLock,vAkShare/100,vRoi/100,
+              vLockingApp,vLockCode
             ]]);
           } else {
+            const vEmiNum   = requireInt_('EMI Number', d.emiNum, {min:1});
+            const vAmount   = requireNum_('Amount', d.amount, {min:0});
+            const vExpected = requireNum_('Expected Amount', d.expectedAmount, {min:0});
+            const vDate     = requireSheetDate_('Payment Date', d.date, false);
+            const vEmiStart = requireSheetDate_('EMI Start Date', d.emiStartDate, true);
+            const vLoanId   = requireText_('Loan ID', d.loanId);
+            const vCustomer = requireText_('Customer Name', d.customerName, {allowBlank:true});
+            const vModel    = requireText_('Mobile Model', d.model, {allowBlank:true});
+            const vMiscType = requireText_('MISC Type', d.miscType, {allowBlank:true});
+            const vModeRaw  = requireText_('Payment Mode', d.mode, {allowBlank:true});
+            const vNotes    = requireText_('Notes', d.notes, {allowBlank:true});
             // Sheet: EMI_ID(5), CustomerName(6), Model(7), EMI_Start_Date(8), EMI_Number(9),
             // EMI_Date(10), LoanID(11), Received(12), Received_date(13), MISC(14), Cashflow(15),
             // MISC_Type(16), PaymentMode(17), Notes(18)
             // EMI_Date / Loan ID stay as-is: they are derived, not user-editable.
-            const newMisc = (d.amount||0) - (d.expectedAmount||0);
+            const newMisc = vAmount - vExpected;
+            const received = d.received === undefined || d.received === null ? true : requireBool_('Received', d.received);
             sheet.getRange(i+1,6,1,14).setValues([[
-              (d.loanId||'')+'_'+(d.emiNum||''),d.customerName||'',d.model||'',
-              fmtDateFromYMD(d.emiStartDate),d.emiNum||'',
-              rows[i][10],rows[i][11],d.received!==false,
-              fmtDateFromYMD(d.date||''),
-              newMisc,d.amount||0,d.miscType||'',
-              d.mode||'',d.notes||''
+              vLoanId+'_'+vEmiNum,vCustomer,vModel,
+              vEmiStart,vEmiNum,
+              rows[i][10],rows[i][11],received,
+              vDate,
+              newMisc,vAmount,vMiscType,
+              vModeRaw,vNotes
             ]]);
           }
           // Lean response — client already holds the edited data.
@@ -1174,27 +1244,45 @@ function doPost(e) {
     // ── Add user ────────────────────────────────────────────────────────
     if (payload.action === 'addUser') {
       const { id, username, pin, name, role, perms } = payload;
+      // Validate EVERYTHING before the first write. Previously a missing perms
+      // object could leave half a user row behind.
+      const vId       = requireText_('ID', id);
+      const vUsername = requireText_('Username', username);
+      const vPin      = requireText_('PIN', pin);
+      const vName     = requireText_('Name', name);
+      const vRole     = requireText_('Role', role);
+      if (!perms || typeof perms !== 'object') throw new Error('Permissions are required');
+      const pLoan      = requireBool_('Permission loan', perms.loan, {strict:true});
+      const pAllLoans  = requireBool_('Permission allLoans', perms.allLoans, {strict:true});
+      const pApprovals = requireBool_('Permission approvals', perms.approvals, {strict:true});
+      const pSubmit    = requireBool_('Permission submit', perms.submit, {strict:true});
+      const pStock     = requireBool_('Permission stock', perms.stock, {strict:true});
       const headers = ['ID','Username','PIN','Name','Role','loan','allLoans','approvals','submit','stock'];
       const sheet = ensureSheet(ss, USERS_SHEET, headers);
       // Map each header to its column position so the sheet layout is irrelevant
       const lastCol = sheet.getLastColumn();
       const rowHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0]
         .map(h => String(h || '').trim().toLowerCase());
-      const nextRow = sheet.getLastRow() + 1;
-      const setCell = (name, val) => {
-        const i = rowHeaders.indexOf(name.toLowerCase());
-        if (i !== -1) sheet.getRange(nextRow, i + 1).setValue(val);
+      const colNum = key => {
+        const i = rowHeaders.indexOf(key.toLowerCase());
+        return i >= 0 ? i + 1 : 0;
       };
-      setCell('ID', id);
-      setCell('Username', username);
-      setCell('PIN', pin);
-      setCell('Name', name);
-      setCell('Role', role);
-      setCell('loan', perms.loan ? 'TRUE' : 'FALSE');
-      setCell('allLoans', perms.allLoans ? 'TRUE' : 'FALSE');
-      setCell('approvals', perms.approvals ? 'TRUE' : 'FALSE');
-      setCell('submit', perms.submit ? 'TRUE' : 'FALSE');
-      setCell('stock', perms.stock ? 'TRUE' : 'FALSE');
+      const nextRow = sheet.getLastRow() + 1;
+      setTextFormat_(sheet, nextRow, [colNum('ID'), colNum('PIN')]);
+      const setCell = (key, val) => {
+        const c = colNum(key);
+        if (c) sheet.getRange(nextRow, c).setValue(val);
+      };
+      setCell('ID', vId);
+      setCell('Username', vUsername);
+      setCell('PIN', vPin);
+      setCell('Name', vName);
+      setCell('Role', vRole);
+      setCell('loan', pLoan ? 'TRUE' : 'FALSE');
+      setCell('allLoans', pAllLoans ? 'TRUE' : 'FALSE');
+      setCell('approvals', pApprovals ? 'TRUE' : 'FALSE');
+      setCell('submit', pSubmit ? 'TRUE' : 'FALSE');
+      setCell('stock', pStock ? 'TRUE' : 'FALSE');
       // The row is written above. Anything that fails from here must not be
       // reported as a failed write — so degrade to a lean response instead.
       try { bustUsersCache(); } catch(e) {}
@@ -1228,8 +1316,11 @@ function doPost(e) {
     // Cache busting is deliberately the caller's job — bulk does it once.
     function approvePendingItem_(ss, id, type, ctx) {
       const sheetName = type==='loan' ? UNAPP_LOAN_SHEET : UNAPP_EMI_SHEET;
-      const row = readRowById(ss, sheetName, id);
-      if (!row) return {ok:false, error:'Row not found'};
+      const rawRow = readRowById(ss, sheetName, id);
+      if (!rawRow) return {ok:false, error:'Row not found'};
+      // Validate once before any copy/status/delete write. A legacy row with
+      // wrong types now produces a clear error instead of poisoning the target.
+      const row = type==='loan' ? normalizePendingLoanRow_(rawRow) : normalizePendingEmiRow_(rawRow);
       if (type==='loan') {
         // Update customerDetail sheet with new values
         try {
@@ -1244,10 +1335,15 @@ function doPost(e) {
                 const k = String(cdData[i][0] || '').toUpperCase().replace(/\s/g, '');
                 if (k && k === key) { found = i+1; break; }
               }
-              const cdVals = [row[24]||'', row[25]||'', row[26]||'', row[27]||'', row[28]||'', row[29]||'', row[30]||'', row[31]||''];
+              const cdVals = [row[24]||'', row[25]||'', row[26]||'', row[27]||'',
+                String(row[28]||''), row[29]||'', row[30]||'', row[31]||''];
               if (found > 0) {
+                // A = AADHAR/PAN key, F = Pincode. Format BEFORE setValues.
+                setTextFormat_(cdSheet, found, [1, 6]);
                 cdSheet.getRange(found, 2, 1, 8).setValues([cdVals]);
               } else {
+                const cdRow = cdSheet.getLastRow() + 1;
+                setTextFormat_(cdSheet, cdRow, [1, 6]);
                 cdSheet.appendRow([aadhaarPan, ...cdVals]);
               }
             }
@@ -1326,18 +1422,19 @@ function doPost(e) {
               }
             }
             if (!loanRow) { deleteFromSheet(ss, sheetName, id); return {ok:true}; }
-            const duration = parseInt(loanRow[C.emiDuration]) || 0;
-            const stdEmi = parseFloat(loanRow[C.monthlyEmi]) || 0;
-            const numRcv = parseInt(loanRow[C.numReceivedEmi]) || 0;
-            const settlementAmt = parseFloat(row[15]) || 0;
-            const receivedDate = String(fmtDate(row[13]) || '').trim();
+            // Validate the derived values too — a bad Data / unapproved cell
+            // must not be silently converted into 0 by parseFloat || 0.
+            const duration = requireInt_('EMI Duration', loanRow[C.emiDuration], {min:0});
+            const stdEmi = requireNum_('Monthly EMI', loanRow[C.monthlyEmi], {min:0});
+            const numRcv = requireInt_('Received EMIs', loanRow[C.numReceivedEmi], {min:0});
+            const settlementAmt = requireNum_('Settlement Amount', row[15], {min:0});
+            const receivedDate = requireSheetDate_('Received Date', row[13], true);
             const remaining = duration - numRcv;
 
             if (remaining > 0) {
               // Parse EMI start date for computing per-EMI scheduled dates
-              const emiStartRaw = loanRow[C.emiStartDate];
-              const emiStart = (emiStartRaw instanceof Date && !isNaN(emiStartRaw))
-                ? new Date(emiStartRaw) : parseFlexDate(emiStartRaw);
+              const vEmiStart = requireSheetDate_('EMI Start Date', loanRow[C.emiStartDate], true);
+              const emiStart = vEmiStart ? parseFlexDate(vEmiStart) : null;
 
               const logSheet  = ensureSheet(ss, LOGGED_EMI_SHEET,
                 ['EMI_ID','Customer Name','Mobile Model','EMI_Start_Date','EMI_Number',
@@ -1357,20 +1454,9 @@ function doPost(e) {
                   scheduledDate = fmtDate(d);
                 }
 
-                newRows.push([
-                  String(loanRow[C.loanId]||'').trim() + '_' + (slotIdx + 1),
-                  loanRow[C.customerName] || '',
-                  loanRow[C.model] || '',
-                  loanRow[C.emiStartDate] || '',
-                  slotIdx + 1,
-                  scheduledDate,
-                  loanId,
-                  true,
-                  receivedDate,
-                  cash - stdEmi,
-                  cash,
-                  'Early loan closing settlement',
-                ]);
+                newRows.push(buildAutoLoggedEmiRow_(
+                  loanId, loanRow, slotIdx, scheduledDate, cash, stdEmi,
+                  receivedDate, 'Early loan closing settlement'));
               }
               // One bulk write instead of one appendRow per EMI.
               if (newRows.length)
@@ -1395,17 +1481,16 @@ function doPost(e) {
                 }
               }
             }
-            const totalAmt = parseFloat(row[15]) || 0;
-            const receivedDate = String(fmtDate(row[13]) || '').trim();
+            const totalAmt = requireNum_('Amount', row[15], {min:0});
+            const receivedDate = requireSheetDate_('Received Date', row[13], true);
             if (loanRow) {
-              const stdEmi = parseFloat(loanRow[C.monthlyEmi]) || 0;
-              const numRcv = parseInt(loanRow[C.numReceivedEmi]) || 0;
-              const dur    = parseInt(loanRow[C.emiDuration]) || 0;
+              const stdEmi = requireNum_('Monthly EMI', loanRow[C.monthlyEmi], {min:0});
+              const numRcv = requireInt_('Received EMIs', loanRow[C.numReceivedEmi], {min:0});
+              const dur    = requireInt_('EMI Duration', loanRow[C.emiDuration], {min:0});
               const fill   = Math.max(0, Math.min(count, dur - numRcv));
               if (fill > 0) {
-                const emiStartRaw = loanRow[C.emiStartDate];
-                const emiStart = (emiStartRaw instanceof Date && !isNaN(emiStartRaw))
-                  ? new Date(emiStartRaw) : parseFlexDate(emiStartRaw);
+                const vEmiStart = requireSheetDate_('EMI Start Date', loanRow[C.emiStartDate], true);
+                const emiStart = vEmiStart ? parseFlexDate(vEmiStart) : null;
                 const logSheet  = ensureSheet(ss, LOGGED_EMI_SHEET,
                   ['EMI_ID','Customer Name','Mobile Model','EMI_Start_Date','EMI_Number',
                    'EMI_Date','Loan ID','Received','Received_date','MISC','Cashflow','MISC Type']);
@@ -1420,20 +1505,9 @@ function doPost(e) {
                     d.setMonth(d.getMonth() + slotIdx);
                     scheduledDate = fmtDate(d);
                   }
-                  newRows.push([
-                    String(loanRow[C.loanId]||'').trim() + '_' + (slotIdx + 1),
-                    loanRow[C.customerName] || '',
-                    loanRow[C.model] || '',
-                    loanRow[C.emiStartDate] || '',
-                    slotIdx + 1,
-                    scheduledDate,
-                    loanId,
-                    true,
-                    receivedDate,
-                    cash - stdEmi,
-                    cash,
-                    'Extra EMI received',
-                  ]);
+                  newRows.push(buildAutoLoggedEmiRow_(
+                    loanId, loanRow, slotIdx, scheduledDate, cash, stdEmi,
+                    receivedDate, 'Extra EMI received'));
                 }
                 // One bulk write instead of one appendRow per EMI.
                 if (newRows.length)
@@ -1451,7 +1525,7 @@ function doPost(e) {
           const emiKey = String(row[5] || '').trim();
           const partials = readApprovedPartialsForEmi_(ss, emiKey);
           const partialTotal = partials.reduce((s, p) => s + p.amount, 0);
-          const thisAmount = parseFloat(row[15]) || 0;
+          const thisAmount = row[15];
           const expected = loanMonthlyEmi_(ss, emiKey.replace(/_\d+$/, ''), ctx && ctx.stdEmi)
             || partialExpected_(row)
             || partials.reduce((m, p) => Math.max(m, partialExpected_(p.row)), 0);
@@ -1561,13 +1635,14 @@ function doPost(e) {
     // ── Reject ────────────────────────────────────────────────────────
     if (payload.action === 'rejectPending') {
       const { id, type, note } = payload;
+      const vNote = requireText_('Note', note, {allowBlank:true});
       const sheet = ss.getSheetByName(type==='loan' ? UNAPP_LOAN_SHEET : UNAPP_EMI_SHEET);
       if (!sheet) return jsonResponse({ok:false,error:'Sheet not found'});
       const rows = sheet.getDataRange().getValues();
       for (let i=1;i<rows.length;i++){
         if (String(rows[i][0])===String(id)){
           sheet.getRange(i+1,2).setValue('rejected');
-          sheet.getRange(i+1,5).setValue(note||'');
+          sheet.getRange(i+1,5).setValue(vNote);
           // Lean response — client marks the item rejected locally.
           return jsonResponse({ok:true});
         }
@@ -1604,30 +1679,38 @@ function doPost(e) {
 
     // ── Update last message sent date in Config!B3 ──────────────────
     if (payload.action === 'updateLastMessageSent') {
+      const vDate = requireYmd_('Date', payload.date);
       const sheet = ss.getSheetByName('Config') || ss.insertSheet('Config');
-      sheet.getRange('B3').setValue(payload.date || new Date());
+      sheet.getRange('B3').setNumberFormat('@').setValue(vDate);
       return jsonResponse({ok:true});
     }
 
     // ── Set revised date ────────────────────────────────────────────
     if (payload.action === 'setRevisedDate') {
       const { loanId, emiNum, revisedDate, amount, note, recoveryCharge } = payload;
-      const noteTxt = String(note||'').trim();
+      const vLoanId = requireText_('Loan ID', loanId);
+      const noteTxt = requireText_('Note', note, {allowBlank:true});
       const isJabt = noteTxt.toLowerCase() === 'mobile jabt';
+      // Validate before appendRow. Mobile Jabt reuses EMI_Num for a Flipkart
+      // link, so that one stays text; every other revision needs a whole number.
+      const vEmiNum = isJabt ? requireText_('Flipkart Link', emiNum) : requireInt_('EMI Number', emiNum, {min:1});
+      const vDate   = requireSheetDate_('Revised Date', revisedDate, false);
+      const vAmount = requireNum_('Amount', amount, {min:0});
+      const vRecovery = isJabt ? requireNum_('Recovery Charge', recoveryCharge, {min:0}) : 0;
       const sheet = ensureSheet(ss, REVISED_DATES_SHEET, ['LoanID','EMI_Num','Revised_Date','Amount','Note','CreatedAt','Recovery_Charge']);
       ensureRevisedCols_(sheet);
+      const rowNum = sheet.getLastRow() + 1;
+      if (isJabt) setTextFormat_(sheet, rowNum, [2]);
       sheet.appendRow([
-        String(loanId||'').trim(),
-        // Mobile Jabt reuses EMI_Num (column B) for the Flipkart link; every
-        // other revision keeps the numeric EMI number.
-        isJabt ? String(emiNum||'').trim() : (parseInt(emiNum)||0),
-        fmtDateFromYMD(revisedDate||''),
-        parseFloat(amount)||0,
+        vLoanId,
+        vEmiNum,
+        vDate,
+        vAmount,
         noteTxt,
         new Date().toISOString(),
         // Recovery charge is a Mobile Jabt concept. Every other revision writes
         // 0 so the Data-tab lookup can key on LoanID + Note="Mobile Jabt".
-        isJabt ? (parseFloat(recoveryCharge)||0) : 0,
+        vRecovery,
       ]);
       // Lean response, exactly like saveLoan/saveEmi: the row is committed, so
       // nothing that runs afterwards may decide the outcome. This used to
@@ -1638,7 +1721,7 @@ function doPost(e) {
       // never followed by a read.
       try { CacheService.getScriptCache().remove('loans_slim'); } catch(e) {}
       try { CacheService.getScriptCache().remove('loans_full'); } catch(e) {}
-      bustLoanDataCaches(loanId);
+      bustLoanDataCaches(vLoanId);
       return jsonResponse({ok:true});
     }
 
@@ -1649,8 +1732,7 @@ function doPost(e) {
       // from the sheet row that belongs to that same identity.
       const caller = getCachedUsers(ss).find(u => u.id === authUser.id);
       if (!caller || caller.role !== 'admin') return jsonResponse({ok:false, error:'Admin only'});
-      const loanId = String(payload.loanId || '').trim();
-      if (!loanId) return jsonResponse({ok:false, error:'Missing loanId'});
+      const loanId = requireText_('Loan ID', payload.loanId);
 
       // Verify loan exists in Data and is a Mobile device (read-only scan)
       const ds = ss.getSheetByName(DATA_SHEET);
@@ -1669,7 +1751,7 @@ function doPost(e) {
 
       const sheet = ensureSheet(ss, LOCK_STATUS_SHEET, ['LoanID','Removed','RemovedAt']);
       const now = new Date().toISOString();
-      const removed = payload.removed === undefined ? true : payload.removed === true || payload.removed === 'true';
+      const removed = payload.removed === undefined ? true : requireBool_('Removed', payload.removed);
       let rowNum = 0;
       if (sheet.getLastRow() > 1) {
         const ids = sheet.getRange(2, 1, sheet.getLastRow()-1, 1).getValues();
@@ -1733,7 +1815,7 @@ function readLockStatus(ss) {
   const map = {};
   rows.forEach(r => {
     const lid = String(r[0]||'').trim();
-    if (lid && r[1] === true) map[lid] = true;
+    if (lid && boolish_(r[1])) map[lid] = true;
   });
   return map;
 }
@@ -2001,14 +2083,16 @@ function appendToInput(ss, row) {
     'EMI Duration','EMI Start Date','Guarantor/ Alternate no/ Comments','App Lock Charge',
     'AK Share','AK paid to Kunal','AKS paid to Kunal','Locking app','Lock App Code'];
   const sheet = ensureSheet(ss, INPUT_SHEET, headers);
+  const rowNum = sheet.getLastRow() + 1;
+  // C = mobile, D = Aadhaar/PAN, M = guarantor, S = lock code.
+  // Set Plain text BEFORE appendRow; doing it afterwards is too late.
+  setTextFormat_(sheet, rowNum, [3, 4, 13, 19]);
   sheet.appendRow([
-    row[5], row[6], row[7], row[8],
+    row[5], row[6], String(row[7]||''), String(row[8]||''),
     row[9], row[10], row[11], row[12],
     row[13], row[14], row[15], row[16],
-    row[17], row[18], row[19], '', '', row[21] || '', row[22] || '',
+    String(row[17]||''), row[18], row[19], '', '', row[21] || '', String(row[22]||''),
   ]);
-  const r = sheet.getLastRow();
-  sheet.getRangeList(['D' + r, 'M' + r]).setNumberFormat('@');
 }
 
 // ── Append approved EMI to logged EMI sheet ───────────────────────────────
@@ -2061,11 +2145,12 @@ function readApprovedPartialsForEmi_(ss, emiId) {
   for (let i = 1; i < data.length; i++) {
     if (String(data[i][5] || '').trim() === key
         && String(data[i][1] || '').toLowerCase() === 'approved') {
+      const normalized = normalizePendingEmiRow_(data[i]);
       out.push({
         rowNumber: i + 1,
-        amount: parseFloat(data[i][15]) || 0,
-        misc: parseFloat(data[i][14]) || 0,
-        row: data[i],
+        amount: normalized[15],
+        misc: normalized[14],
+        row: normalized,
       });
     }
   }
@@ -2122,7 +2207,7 @@ function buildFullLoan(r) {
   for(let i=0;i<Math.min(dur,8);i++){
     let sd='';
     if(emiStart){const d=new Date(emiStart);d.setMonth(d.getMonth()+i);sd=fmtDate(d);}
-    slots.push({num:i+1,received:r[eK[i]]===true,scheduledDate:sd,
+    slots.push({num:i+1,received:boolish_(r[eK[i]]),scheduledDate:sd,
       receivedDate:fmtDate(r[dK[i]]),misc:parseFloat(r[mK[i]])||0,cashflow:parseFloat(r[cK[i]])||0});
   }
   const defaultFlag  = String(r[C.defaulted]||'').trim().toLowerCase();
@@ -2268,6 +2353,193 @@ function fmtDate(val) {
   if (val instanceof Date && !isNaN(val))
     return val.getDate()+'-'+M[val.getMonth()]+'-'+String(val.getFullYear()).slice(-2);
   return String(val).trim();
+}
+
+// ── Type guards for sheet writes ──────────────────────────────────────────
+// Every rejected value throws BEFORE appendRow/setValues, so a bad payload can
+// never leave a half-written row behind. doPost's outer catch turns the Error
+// into {ok:false, error:'...'} for the client.
+function numOrNull_(v) {
+  // Numbers must arrive as numbers. Numeric-looking text ("5000") is a wrong
+  // type and is rejected, not parsed and written as a number.
+  if (typeof v !== 'number' || !isFinite(v)) return null;
+  return v;
+}
+
+function requireNum_(label, v, opts) {
+  const o = opts || {};
+  const n = numOrNull_(v);
+  if (n === null) throw new Error(label + ' must be a number');
+  if (o.min !== undefined && n < o.min) throw new Error(label + ' must be at least ' + o.min);
+  if (o.max !== undefined && n > o.max) throw new Error(label + ' must be at most ' + o.max);
+  return n;
+}
+
+function requireInt_(label, v, opts) {
+  const n = requireNum_(label, v, opts);
+  if (!Number.isInteger(n)) throw new Error(label + ' must be a whole number');
+  return n;
+}
+
+// Text must arrive as text. Missing values are allowed only when the caller
+// explicitly passes allowBlank:true; numbers/objects are rejected, notString()-ed.
+function requireText_(label, v, opts) {
+  const o = opts || {};
+  if (v === null || v === undefined) {
+    if (o.allowBlank) return '';
+    throw new Error(label + ' is required');
+  }
+  if (typeof v !== 'string') throw new Error(label + ' must be text');
+  const s = v.trim();
+  if (!o.allowBlank && s === '') throw new Error(label + ' is required');
+  if (o.max !== undefined && s.length > o.max) throw new Error(label + ' is too long');
+  return s;
+}
+
+// Writes require real booleans. `strict:true` rejects legacy text as well;
+// without it, TRUE/true/1/FALSE/false/0 are accepted and normalized.
+function requireBool_(label, v, opts) {
+  const o = opts || {};
+  if (typeof v === 'boolean') return v;
+  if (o.strict) throw new Error(label + ' must be true or false');
+  const s = String(v == null ? '' : v).trim().toLowerCase();
+  if (s === 'true' || s === '1' || s === 'yes') return true;
+  if (s === 'false' || s === '0' || s === 'no' || s === '') return false;
+  throw new Error(label + ' must be TRUE or FALSE');
+}
+
+function ymdOrNull_(v) {
+  if (v instanceof Date) return isNaN(v) ? null : Utilities.formatDate(v, 'IST', 'yyyy-MM-dd');
+  const s = String(v == null ? '' : v).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  return s;
+}
+
+// Accepts the two formats the app already uses: YYYY-MM-DD from HTML date
+// inputs and DD-Mon-YY / DD-Mon-YYYY from existing sheets. Rejects anything
+// unparseable instead of silently writing a blank cell.
+function sheetDateOrNull_(v) {
+  const ymd = ymdOrNull_(v);
+  if (ymd) return fmtDateFromYMD(ymd);
+  if (v instanceof Date) return null;
+  const s = String(v == null ? '' : v).trim();
+  const m = s.match(/^(\d{1,2})[\-\/](\w{3})[\-\/](\d{2,4})$/);
+  if (!m) return null;
+  const months = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  const mon = months[m[2].toLowerCase()];
+  if (mon === undefined) return null;
+  let yr = parseInt(m[3], 10); if (yr < 100) yr += yr < 50 ? 2000 : 1900;
+  const day = parseInt(m[1], 10);
+  const dt = new Date(yr, mon, day);
+  if (dt.getFullYear() !== yr || dt.getMonth() !== mon || dt.getDate() !== day) return null;
+  return fmtDate(dt);
+}
+
+function requireSheetDate_(label, v, allowBlank) {
+  if (v === null || v === undefined || String(v).trim() === '') {
+    if (allowBlank) return '';
+    throw new Error(label + ' is required');
+  }
+  const out = sheetDateOrNull_(v);
+  if (!out) throw new Error(label + ' is invalid (expected YYYY-MM-DD or DD-Mon-YY)');
+  return out;
+}
+
+function requireYmd_(label, v) {
+  const out = ymdOrNull_(v);
+  if (!out) throw new Error(label + ' must be a valid YYYY-MM-DD date');
+  return out;
+}
+
+// Old sheets contain real booleans and text 'TRUE'/'FALSE' in equal measure.
+// Treat both as booleans on read; writes already produce real booleans.
+function boolish_(v) {
+  if (v === true || v === 1) return true;
+  if (v === false || v === 0 || v === '' || v === null || v === undefined) return false;
+  const s = String(v).trim().toLowerCase();
+  return s === 'true' || s === '1' || s === 'yes';
+}
+
+// One-based columns, applied to the target row BEFORE the value is written.
+function setTextFormat_(sheet, rowNum, oneBasedCols) {
+  (oneBasedCols || []).forEach(c => { if (c > 0) sheet.getRange(rowNum, c).setNumberFormat('@'); });
+}
+
+// Approval copies values out of Unapproved_* rows. Validate and normalize the
+// whole row ONCE at the start of approval so a legacy row with the wrong type
+// cannot be copied into Input / logged EMI / customerDetail.
+function normalizePendingLoanRow_(row) {
+  const out = row.slice();
+  out[5]  = requireSheetDate_('Bill Date', row[5], false);
+  out[6]  = requireText_('Customer Name', row[6], {allowBlank:true});
+  out[7]  = requireText_('Customer mobile no', row[7], {allowBlank:true});
+  out[8]  = requireText_('Customer AADHAR / PAN', row[8], {allowBlank:true});
+  out[9]  = requireText_('Mobile model', row[9], {allowBlank:true});
+  out[10] = requireText_('Device Type', row[10], {allowBlank:true});
+  out[11] = requireNum_('Mobile amount', row[11], {min:0});
+  out[12] = requireNum_('Down payment', row[12], {min:0});
+  out[13] = requireNum_('Processing fee', row[13], {min:0});
+  out[14] = requireNum_('Interest', row[14], {min:0});
+  out[15] = requireInt_('EMI Duration', row[15], {min:1});
+  out[16] = requireSheetDate_('EMI Start Date', row[16], false);
+  out[17] = requireText_('Guarantor/ Alternate no/ Comments', row[17], {allowBlank:true});
+  out[18] = requireNum_('App lock charge', row[18], {min:0});
+  out[19] = requireNum_('AK Share', row[19], {min:0});
+  out[20] = requireNum_('Rate of Interest', row[20], {min:0});
+  out[21] = requireText_('Locking App', row[21], {allowBlank:true});
+  out[22] = requireText_('Lock App Code', row[22], {allowBlank:true});
+  out[23] = requireText_('LockCodeReassign', row[23], {allowBlank:true});
+  out[24] = requireText_('YOB', row[24], {allowBlank:true});
+  out[25] = requireText_('Landlord', row[25], {allowBlank:true});
+  out[26] = requireText_('Husband', row[26], {allowBlank:true});
+  out[27] = requireText_('Father', row[27], {allowBlank:true});
+  out[28] = requireText_('Pincode', row[28], {allowBlank:true});
+  out[29] = requireText_('District', row[29], {allowBlank:true});
+  out[30] = requireText_('Area', row[30], {allowBlank:true});
+  out[31] = requireText_('Colony', row[31], {allowBlank:true});
+  return out;
+}
+
+function normalizePendingEmiRow_(row) {
+  const out = row.slice();
+  out[5]  = requireText_('EMI_ID', row[5], {allowBlank:false});
+  out[6]  = requireText_('Customer Name', row[6], {allowBlank:true});
+  out[7]  = requireText_('Mobile Model', row[7], {allowBlank:true});
+  out[8]  = requireSheetDate_('EMI Start Date', row[8], true);
+  out[9]  = requireInt_('EMI Number', row[9], {min:1});
+  out[10] = requireSheetDate_('EMI Date', row[10], true);
+  out[11] = requireText_('Loan ID', row[11], {allowBlank:true});
+  out[12] = row[12] === undefined || row[12] === null ? true : requireBool_('Received', row[12]);
+  out[13] = requireSheetDate_('Received Date', row[13], true);
+  out[14] = requireNum_('MISC', row[14]);
+  out[15] = requireNum_('Cashflow', row[15], {min:0});
+  out[16] = requireText_('MISC Type', row[16], {allowBlank:true});
+  out[17] = requireText_('Payment Mode', row[17], {allowBlank:true});
+  out[18] = requireText_('Notes', row[18], {allowBlank:true});
+  return out;
+}
+
+// One logged-EMI row generated by early closing / multiple-EMI approval.
+// Every value is validated/normalized before the bulk setValues.
+function buildAutoLoggedEmiRow_(loanId, loanRow, slotIdx, scheduledDate, cash, stdEmi, receivedDate, miscType) {
+  return [
+    requireText_('Loan ID', loanRow[C.loanId]) + '_' + (slotIdx + 1),
+    requireText_('Customer Name', loanRow[C.customerName], {allowBlank:true}),
+    requireText_('Mobile Model', loanRow[C.model], {allowBlank:true}),
+    requireSheetDate_('EMI Start Date', loanRow[C.emiStartDate], true),
+    slotIdx + 1,
+    scheduledDate,
+    requireText_('Loan ID', loanId),
+    true,
+    receivedDate,
+    requireNum_('MISC', cash - stdEmi),
+    requireNum_('Cashflow', cash, {min:0}),
+    requireText_('MISC Type', miscType, {allowBlank:true}),
+  ];
 }
 
 function readAllUsers(ss) {

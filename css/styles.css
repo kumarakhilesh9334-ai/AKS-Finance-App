@@ -116,6 +116,13 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
 
 /* ── CARDS ────────────────────────────────────────────────────────────── */
 .card{background:#fff;border-radius:12px;border:0.5px solid #ddd;padding:1.1rem;margin-bottom:0.85rem}
+
+/* Sticky detail header: stays visible while the loan detail scrolls.
+   The negative margin cancels the card padding so scrolled content cannot
+   show above it. Works for both the landscape .ls-right scroller and the
+   portrait bottom-sheet scroller (#ov-detail). */
+.ov-detail-head{position:sticky;top:0;z-index:5;background:#fff;margin:-1.1rem -1.1rem 0.75rem;padding:1.1rem 1.1rem 0.75rem;border-bottom:0.5px solid var(--line);border-radius:inherit}
+.ov-detail-head-row{display:flex;justify-content:space-between;align-items:center}
 .card-hd{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:0.75rem}
 .card-title{font-size:14px;font-weight:500}
 .card-sub{font-size:12px;color:#888;margin-top:2px}
