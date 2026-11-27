@@ -1182,12 +1182,39 @@ async function selectOverviewLoan(loanId) {
       } catch(e) { console.warn('Could not load detail:', e.message); }
     }
 
+    // Make the sticky ribbon wear the same colour ladder as the card that was
+    // clicked: overdue/closed/defaulted/settled fills, text and secondary text.
+    const head = document.querySelector('#ov-detail .ov-detail-head');
+    if (head) {
+      const fill = loanCardFill(loan);
+      head.style.setProperty('--dh-bg',     fill.bg || '#fff');
+      head.style.setProperty('--dh-border', fill.border || '#ddd');
+      head.style.setProperty('--dh-text',   fill.tc || '#1a1a1a');
+      head.style.setProperty('--dh-sub',    fill.sc || '#888');
+      head.style.setProperty('--dh-hover',  fill.tc === '#fff' ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.08)');
+    }
+
     $('ov-detail-loanid').textContent = loanId;
     $('ov-detail-sub').textContent    = loan.customerName || '';
 
     const collectEl = $('ov-detail-collect');
     if (collectEl) {
-      if (loan.emiCompleted || loan.status === 'Closed') {
+      const sub = $('ov-detail-collect-sub');
+      const terminalCollect = loan.isSettled || loan.status === 'Settled'
+        || loan.isDefaulted || loan.status === 'Defaulted';
+      if (terminalCollect) {
+        // Settled and defaulted are terminal. They override the regular
+        // next-EMI collect calculation (and any Closed flag). The balance is
+        // Data!O (totalEmi) minus the Amount column of the EMI history table —
+        // i.e. the sum of each slot's cashflow. Do not use Data!N totalAmount,
+        // totalPending, or receivedTotal here.
+        const totalEmi   = Number(loan.totalEmi || 0);
+        const received   = (loan.slots || []).reduce((s, slot) => s + (Number(slot.cashflow) || 0), 0);
+        const balance    = totalEmi - received;
+        $('ov-detail-collect-main').textContent = 'Collect: ' + fmtAmt(balance);
+        if (sub) { sub.textContent = ''; sub.style.display = 'none'; }
+        collectEl.style.display = '';
+      } else if (loan.emiCompleted || loan.status === 'Closed') {
         collectEl.style.display = 'none';
       } else {
         const std        = loan.monthlyEmi || 0;
@@ -1199,7 +1226,6 @@ async function selectOverviewLoan(loanId) {
         const partialRcv = partialsForEmi(loanId, nextEmiNum).approvedTotal || 0;
         const expected   = Math.max(0, std - extraRcv - partialRcv);
         $('ov-detail-collect-main').textContent = 'Collect: ' + fmtAmt(expected);
-        const sub = $('ov-detail-collect-sub');
         if (extraRcv !== 0 || partialRcv !== 0) {
           const parts = [std.toLocaleString('en-IN')];
           if (extraRcv !== 0) {
@@ -1208,9 +1234,8 @@ async function selectOverviewLoan(loanId) {
           if (partialRcv !== 0) {
             parts.push('− ' + partialRcv.toLocaleString('en-IN') + ' partial');
           }
-          sub.textContent = '(' + parts.join(' ') + ')';
-          sub.style.display = '';
-        } else {
+          if (sub) { sub.textContent = '(' + parts.join(' ') + ')'; sub.style.display = ''; }
+        } else if (sub) {
           sub.style.display = 'none';
         }
         collectEl.style.display = '';
