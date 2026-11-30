@@ -1077,9 +1077,10 @@ function doPost(e) {
       if (!String(sheet.getRange(1, 31).getValue() || '').trim()) sheet.getRange(1, 31).setValue('Area');
       if (!String(sheet.getRange(1, 32).getValue() || '').trim()) sheet.getRange(1, 32).setValue('Colony');
       const rowNum = sheet.getLastRow() + 1;
-      // Plain text BEFORE the write: phone, Aadhaar/PAN, guarantor, lock code
-      // and pincode can all start with 0 and must not become numbers.
-      setTextFormat_(sheet, rowNum, [8, 9, 18, 23, 29]);
+      // Plain text BEFORE the write: every text column, not just the ones that
+      // can start with 0. A YOB like 1995 or a numeric-looking lock code would
+      // otherwise become a number and fail at approval time.
+      setTextFormat_(sheet, rowNum, [7,8,9,10,11,18,22,23,24,25,26,27,28,29,30,31,32]);
       sheet.appendRow([
         p.id, p.status, p.submittedBy, p.submittedAt, '',
         vBillDate, vCustomer, vPhone, vIdNum,
@@ -1199,7 +1200,7 @@ function doPost(e) {
             // Model(9), DeviceType(10), Price(11), DownPayment(12), ProcessingFee(13),
             // Interest(14), Tenure(15), EmiStart(16), Guarantor(17), AppLock(18), AKShare(19),
             // RateOfInterest(20), LockingApp(21), LockAppCode(22)
-            setTextFormat_(sheet, i+1, [8, 9, 18, 23]);
+            setTextFormat_(sheet, i+1, [7,8,9,10,11,18,22,23]);
             sheet.getRange(i+1,6,1,18).setValues([[
               vBillDate,vCustomer,vPhone,vIdNum,
               vModel,vDevice,vPrice,vDown,vPfee,
@@ -2084,9 +2085,10 @@ function appendToInput(ss, row) {
     'AK Share','AK paid to Kunal','AKS paid to Kunal','Locking app','Lock App Code'];
   const sheet = ensureSheet(ss, INPUT_SHEET, headers);
   const rowNum = sheet.getLastRow() + 1;
-  // C = mobile, D = Aadhaar/PAN, M = guarantor, S = lock code.
+  // All text columns: B name, C mobile, D Aadhaar/PAN, E model, F device type,
+  // M guarantor, R locking app, S lock code.
   // Set Plain text BEFORE appendRow; doing it afterwards is too late.
-  setTextFormat_(sheet, rowNum, [3, 4, 13, 19]);
+  setTextFormat_(sheet, rowNum, [2,3,4,5,6,13,18,19]);
   sheet.appendRow([
     row[5], row[6], String(row[7]||''), String(row[8]||''),
     row[9], row[10], row[11], row[12],
@@ -2396,6 +2398,16 @@ function requireText_(label, v, opts) {
   return s;
 }
 
+// Legacy pending rows can hold a numeric cell where the app now expects text
+// (e.g. a 10-digit mobile stored as a number before the cell was formatted as
+// Plain text). This helper is ONLY for values READ FROM a sheet: it turns a real
+// number into the text a user typed. New writes still use requireText_ directly,
+// so bad types are rejected there instead of being silently coerced.
+function requireSheetText_(label, v, opts) {
+  if (typeof v === 'number' && isFinite(v)) return requireText_(label, String(v), opts);
+  return requireText_(label, v, opts);
+}
+
 // Writes require real booleans. `strict:true` rejects legacy text as well;
 // without it, TRUE/true/1/FALSE/false/0 are accepted and normalized.
 function requireBool_(label, v, opts) {
@@ -2475,51 +2487,51 @@ function setTextFormat_(sheet, rowNum, oneBasedCols) {
 function normalizePendingLoanRow_(row) {
   const out = row.slice();
   out[5]  = requireSheetDate_('Bill Date', row[5], false);
-  out[6]  = requireText_('Customer Name', row[6], {allowBlank:true});
-  out[7]  = requireText_('Customer mobile no', row[7], {allowBlank:true});
-  out[8]  = requireText_('Customer AADHAR / PAN', row[8], {allowBlank:true});
-  out[9]  = requireText_('Mobile model', row[9], {allowBlank:true});
-  out[10] = requireText_('Device Type', row[10], {allowBlank:true});
+  out[6]  = requireSheetText_('Customer Name', row[6], {allowBlank:true});
+  out[7]  = requireSheetText_('Customer mobile no', row[7], {allowBlank:true});
+  out[8]  = requireSheetText_('Customer AADHAR / PAN', row[8], {allowBlank:true});
+  out[9]  = requireSheetText_('Mobile model', row[9], {allowBlank:true});
+  out[10] = requireSheetText_('Device Type', row[10], {allowBlank:true});
   out[11] = requireNum_('Mobile amount', row[11], {min:0});
   out[12] = requireNum_('Down payment', row[12], {min:0});
   out[13] = requireNum_('Processing fee', row[13], {min:0});
   out[14] = requireNum_('Interest', row[14], {min:0});
   out[15] = requireInt_('EMI Duration', row[15], {min:1});
   out[16] = requireSheetDate_('EMI Start Date', row[16], false);
-  out[17] = requireText_('Guarantor/ Alternate no/ Comments', row[17], {allowBlank:true});
+  out[17] = requireSheetText_('Guarantor/ Alternate no/ Comments', row[17], {allowBlank:true});
   out[18] = requireNum_('App lock charge', row[18], {min:0});
   out[19] = requireNum_('AK Share', row[19], {min:0});
   out[20] = requireNum_('Rate of Interest', row[20], {min:0});
-  out[21] = requireText_('Locking App', row[21], {allowBlank:true});
-  out[22] = requireText_('Lock App Code', row[22], {allowBlank:true});
-  out[23] = requireText_('LockCodeReassign', row[23], {allowBlank:true});
-  out[24] = requireText_('YOB', row[24], {allowBlank:true});
-  out[25] = requireText_('Landlord', row[25], {allowBlank:true});
-  out[26] = requireText_('Husband', row[26], {allowBlank:true});
-  out[27] = requireText_('Father', row[27], {allowBlank:true});
-  out[28] = requireText_('Pincode', row[28], {allowBlank:true});
-  out[29] = requireText_('District', row[29], {allowBlank:true});
-  out[30] = requireText_('Area', row[30], {allowBlank:true});
-  out[31] = requireText_('Colony', row[31], {allowBlank:true});
+  out[21] = requireSheetText_('Locking App', row[21], {allowBlank:true});
+  out[22] = requireSheetText_('Lock App Code', row[22], {allowBlank:true});
+  out[23] = requireSheetText_('LockCodeReassign', row[23], {allowBlank:true});
+  out[24] = requireSheetText_('YOB', row[24], {allowBlank:true});
+  out[25] = requireSheetText_('Landlord', row[25], {allowBlank:true});
+  out[26] = requireSheetText_('Husband', row[26], {allowBlank:true});
+  out[27] = requireSheetText_('Father', row[27], {allowBlank:true});
+  out[28] = requireSheetText_('Pincode', row[28], {allowBlank:true});
+  out[29] = requireSheetText_('District', row[29], {allowBlank:true});
+  out[30] = requireSheetText_('Area', row[30], {allowBlank:true});
+  out[31] = requireSheetText_('Colony', row[31], {allowBlank:true});
   return out;
 }
 
 function normalizePendingEmiRow_(row) {
   const out = row.slice();
-  out[5]  = requireText_('EMI_ID', row[5], {allowBlank:false});
-  out[6]  = requireText_('Customer Name', row[6], {allowBlank:true});
-  out[7]  = requireText_('Mobile Model', row[7], {allowBlank:true});
+  out[5]  = requireSheetText_('EMI_ID', row[5], {allowBlank:false});
+  out[6]  = requireSheetText_('Customer Name', row[6], {allowBlank:true});
+  out[7]  = requireSheetText_('Mobile Model', row[7], {allowBlank:true});
   out[8]  = requireSheetDate_('EMI Start Date', row[8], true);
   out[9]  = requireInt_('EMI Number', row[9], {min:1});
   out[10] = requireSheetDate_('EMI Date', row[10], true);
-  out[11] = requireText_('Loan ID', row[11], {allowBlank:true});
+  out[11] = requireSheetText_('Loan ID', row[11], {allowBlank:true});
   out[12] = row[12] === undefined || row[12] === null ? true : requireBool_('Received', row[12]);
   out[13] = requireSheetDate_('Received Date', row[13], true);
   out[14] = requireNum_('MISC', row[14]);
   out[15] = requireNum_('Cashflow', row[15], {min:0});
-  out[16] = requireText_('MISC Type', row[16], {allowBlank:true});
-  out[17] = requireText_('Payment Mode', row[17], {allowBlank:true});
-  out[18] = requireText_('Notes', row[18], {allowBlank:true});
+  out[16] = requireSheetText_('MISC Type', row[16], {allowBlank:true});
+  out[17] = requireSheetText_('Payment Mode', row[17], {allowBlank:true});
+  out[18] = requireSheetText_('Notes', row[18], {allowBlank:true});
   return out;
 }
 
@@ -2527,18 +2539,18 @@ function normalizePendingEmiRow_(row) {
 // Every value is validated/normalized before the bulk setValues.
 function buildAutoLoggedEmiRow_(loanId, loanRow, slotIdx, scheduledDate, cash, stdEmi, receivedDate, miscType) {
   return [
-    requireText_('Loan ID', loanRow[C.loanId]) + '_' + (slotIdx + 1),
-    requireText_('Customer Name', loanRow[C.customerName], {allowBlank:true}),
-    requireText_('Mobile Model', loanRow[C.model], {allowBlank:true}),
+    requireSheetText_('Loan ID', loanRow[C.loanId]) + '_' + (slotIdx + 1),
+    requireSheetText_('Customer Name', loanRow[C.customerName], {allowBlank:true}),
+    requireSheetText_('Mobile Model', loanRow[C.model], {allowBlank:true}),
     requireSheetDate_('EMI Start Date', loanRow[C.emiStartDate], true),
     slotIdx + 1,
     scheduledDate,
-    requireText_('Loan ID', loanId),
+    requireSheetText_('Loan ID', loanId),
     true,
     receivedDate,
     requireNum_('MISC', cash - stdEmi),
     requireNum_('Cashflow', cash, {min:0}),
-    requireText_('MISC Type', miscType, {allowBlank:true}),
+    requireSheetText_('MISC Type', miscType, {allowBlank:true}),
   ];
 }
 

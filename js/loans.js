@@ -26,13 +26,13 @@ function initNewLoanPage() {
   $('f-monthly-emi').value = '';
   $('f-int').value         = '';
   $('f-akshare').value     = '0';
-  $('f-applock').value     = 299;
+  $('f-applock').value     = 0;
   $('calc-preview').style.display         = 'none';
   $('customer-loans-panel').style.display  = 'none';
   $('idnum-dropdown').style.display        = 'none';
   $('guarantor-dropdown').style.display    = 'none';
   $('emistart-err').style.display          = 'none';
-  $('f-lockapp').selectedIndex    = 0;
+  $('f-lockapp').value            = 'ZTE Locker';
   $('f-lockapp-other').value      = '';
   $('f-lockappcode').value        = '';
   updateLockAppVisibility();
@@ -191,7 +191,7 @@ document.addEventListener('click', e => {
 
 // ── Device type → app lock default ───────────────────────────────────────
 function onDeviceTypeChange() {
-  $('f-applock').value = ($('f-dtype').value === 'Mobile') ? 299 : 0;
+  $('f-applock').value = 0;
   updateLockAppVisibility();
   calcLoan();
 }
