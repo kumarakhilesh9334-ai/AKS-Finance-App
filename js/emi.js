@@ -511,10 +511,10 @@ function parseSheetDate(d) {
   const s = String(d).trim();
   if (!s) return null;
 
-  // Format: "16-May-23" or "16-May-2023"
-  const m1 = s.match(/^(\d{1,2})[\-\/](\w{3})[\-\/](\d{2,4})$/);
+  // Format: "16-May-23" or "16-May-2023" (also "05-Sept-25" from en-IN Chrome)
+  const m1 = s.match(/^(\d{1,2})[\-\/](\w{3,4})[\-\/](\d{2,4})$/);
   if (m1) {
-    const months = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+    const months = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,sept:8,oct:9,nov:10,dec:11};
     const mon = months[m1[2].toLowerCase()];
     if (mon !== undefined) {
       let yr = parseInt(m1[3]);
@@ -547,6 +547,16 @@ function fmtDisplayDate(d) {
   const dt = parseSheetDate(d);
   if (!dt) return String(d);
   return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+// Sheet dates must be DD-Mon-YY with a 3-letter month. en-IN in Chrome formats
+// September as "Sept", which the Apps Script date guard rejects. Build the
+// string from a fixed table instead of relying on a locale abbreviation.
+function fmtSheetDate_(d) {
+  if (!(d instanceof Date) || isNaN(d)) return '';
+  const M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return String(d.getDate()).padStart(2, '0') + '-' + M[d.getMonth()] + '-'
+       + String(d.getFullYear()).slice(-2);
 }
 
 // ── Lock App Code -> SIM numbers ──────────────────────────────────────────
@@ -2019,7 +2029,7 @@ async function submitOverviewEmi() {
       let yr = parseInt(parts[3]); if (yr<100) yr += yr<50?2000:1900;
       const sd = new Date(yr, mon, parseInt(parts[1]));
       sd.setMonth(sd.getMonth() + (emiNum - 1));
-      scheduledDate = sd.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}).replace(/ /g,'-');
+      scheduledDate = fmtSheetDate_(sd);
     }
   }
   // A receipt that leaves the EMI short of its standard amount is a partial:

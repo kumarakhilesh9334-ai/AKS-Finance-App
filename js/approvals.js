@@ -1045,7 +1045,7 @@ function ymdFromDD(val) {
 }
 function parseDDMonYY(str) {
   if (!str) return null;
-  const m = String(str).match(/^(\d{1,2})-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d{2,4})$/i);
+  const m = String(str).match(/^(\d{1,2})-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)-(\d{2,4})$/i);
   if (!m) return null;
   const months = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
   let yr = parseInt(m[3]); if (yr < 100) yr += yr < 50 ? 2000 : 1900;

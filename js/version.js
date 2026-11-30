@@ -6,11 +6,11 @@
 //
 // Do not confuse it with the other two counters, which are cache busters:
 //   index.html  <script src="js/stock.js?v=28">  per-file browser cache key
-//   sw.js       CACHE_NAME = 'aks-finance-v40'    service-worker cache bucket
+//   sw.js       CACHE_NAME = 'aks-finance-v41'    service-worker cache bucket
 // They change more often than APP_VERSION and are listed in the dialog below so
 // a device can prove which files it actually loaded.
 
-const APP_VERSION = '1.6.6';
+const APP_VERSION = '1.6.7';
 const APP_RELEASED = '30-Nov-2026';
 
 function initAppVersion() {

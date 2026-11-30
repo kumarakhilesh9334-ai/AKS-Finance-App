@@ -2333,10 +2333,10 @@ function fmtDateFromYMD(str) {
 function parseFlexDate(str) {
   if (!str) return null;
   const s = String(str).trim();
-  // DD-Mon-YY or DD-Mon-YYYY
-  const m1 = s.match(/^(\d{1,2})[\-\/](\w{3})[\-\/](\d{2,4})$/);
+  // DD-Mon-YY / DD-Mon-YYYY. "Sept" is a known en-IN Chrome abbreviation.
+  const m1 = s.match(/^(\d{1,2})[\-\/](\w{3,4})[\-\/](\d{2,4})$/);
   if (m1) {
-    const months = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+    const months = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,sept:8,oct:9,nov:10,dec:11};
     const mon = months[m1[2].toLowerCase()];
     if (mon !== undefined) {
       let yr = parseInt(m1[3]); if (yr<100) yr += yr<50?2000:1900;
@@ -2346,6 +2346,12 @@ function parseFlexDate(str) {
   // YYYY-MM-DD
   const m2 = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (m2) return new Date(parseInt(m2[1]), parseInt(m2[2])-1, parseInt(m2[3]));
+  // DD/MM/YYYY
+  const m3 = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (m3) {
+    let yr = parseInt(m3[3]); if (yr<100) yr += yr<50?2000:1900;
+    return new Date(yr, parseInt(m3[2])-1, parseInt(m3[1]));
+  }
   return null;
 }
 
@@ -2431,24 +2437,39 @@ function ymdOrNull_(v) {
   return s;
 }
 
-// Accepts the two formats the app already uses: YYYY-MM-DD from HTML date
-// inputs and DD-Mon-YY / DD-Mon-YYYY from existing sheets. Rejects anything
-// unparseable instead of silently writing a blank cell.
+// Accepts every date shape the app can legitimately produce before a sheet
+// write: YYYY-MM-DD from HTML date inputs, Date objects or DD-Mon-YY(/YYYY)
+// from sheets, the Chrome en-IN "Sept" spelling, and DD/MM/YYYY from pasted
+// display values. Unknown words still throw instead of becoming a blank cell.
 function sheetDateOrNull_(v) {
   const ymd = ymdOrNull_(v);
   if (ymd) return fmtDateFromYMD(ymd);
   if (v instanceof Date) return null;
   const s = String(v == null ? '' : v).trim();
-  const m = s.match(/^(\d{1,2})[\-\/](\w{3})[\-\/](\d{2,4})$/);
-  if (!m) return null;
-  const months = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
-  const mon = months[m[2].toLowerCase()];
-  if (mon === undefined) return null;
-  let yr = parseInt(m[3], 10); if (yr < 100) yr += yr < 50 ? 2000 : 1900;
-  const day = parseInt(m[1], 10);
-  const dt = new Date(yr, mon, day);
-  if (dt.getFullYear() !== yr || dt.getMonth() !== mon || dt.getDate() !== day) return null;
-  return fmtDate(dt);
+  const months = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,sept:8,oct:9,nov:10,dec:11};
+
+  // DD-Mon-YY / DD-Mon-YYYY. \w{3,4} covers "Sep" and Chrome's "Sept".
+  const m = s.match(/^(\d{1,2})[\-\/](\w{3,4})[\-\/](\d{2,4})$/);
+  if (m) {
+    const mon = months[m[2].toLowerCase()];
+    if (mon === undefined) return null;
+    let yr = parseInt(m[3], 10); if (yr < 100) yr += yr < 50 ? 2000 : 1900;
+    const day = parseInt(m[1], 10);
+    const dt = new Date(yr, mon, day);
+    if (dt.getFullYear() !== yr || dt.getMonth() !== mon || dt.getDate() !== day) return null;
+    return fmtDate(dt);
+  }
+
+  // DD/MM/YYYY — the numeric form shown in the detail table.
+  const n = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (n) {
+    let yr = parseInt(n[3], 10); if (yr < 100) yr += yr < 50 ? 2000 : 1900;
+    const mon = parseInt(n[2], 10) - 1, day = parseInt(n[1], 10);
+    const dt = new Date(yr, mon, day);
+    if (dt.getFullYear() !== yr || dt.getMonth() !== mon || dt.getDate() !== day) return null;
+    return fmtDate(dt);
+  }
+  return null;
 }
 
 function requireSheetDate_(label, v, allowBlank) {
@@ -2457,14 +2478,25 @@ function requireSheetDate_(label, v, allowBlank) {
     throw new Error(label + ' is required');
   }
   const out = sheetDateOrNull_(v);
-  if (!out) throw new Error(label + ' is invalid (expected YYYY-MM-DD or DD-Mon-YY)');
+  if (!out) throw new Error(label + ' is invalid (use YYYY-MM-DD, DD-Mon-YY, or DD/MM/YYYY)');
   return out;
 }
 
 function requireYmd_(label, v) {
-  const out = ymdOrNull_(v);
-  if (!out) throw new Error(label + ' must be a valid YYYY-MM-DD date');
-  return out;
+  const ymd = ymdOrNull_(v);
+  if (ymd) return ymd;
+  // Also accept the sheet-style dates above and canonicalize them back to the
+  // YYYY-MM-DD string that Config!B3 and the message log expect. Going through
+  // sheetDateOrNull_ keeps calendar validation (31-Feb is still rejected).
+  const sheetDate = sheetDateOrNull_(v);
+  const m = String(sheetDate || '').match(/^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})$/);
+  if (!m) throw new Error(label + ' must be a valid date');
+  const months = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  const mon = months[m[2].toLowerCase()];
+  if (mon === undefined) throw new Error(label + ' must be a valid date');
+  let yr = parseInt(m[3], 10); if (yr < 100) yr += yr < 50 ? 2000 : 1900;
+  return yr + '-' + String(mon + 1).padStart(2, '0') + '-'
+       + String(parseInt(m[1], 10)).padStart(2, '0');
 }
 
 // Old sheets contain real booleans and text 'TRUE'/'FALSE' in equal measure.
