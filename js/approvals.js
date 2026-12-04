@@ -961,21 +961,40 @@ function subCard(p, showActions, hideRoi) {
     const loan = S.sheetLoans?.find(l => l.loanId === d.loanId);
     const extraRcv = loan ? (loan.extraEmiReceived||0) : 0;
     const adjExpected = Math.max(0, d.expectedAmount - extraRcv);
-    // Receipts already approved for this EMI, plus where this one leaves it.
-    const priorPartials = (S.approvedPartials || []).filter(x =>
-      String(x.loanId) === String(d.loanId) && Number(x.emiNum) === Number(d.emiNum));
-    const priorTotal = priorPartials.reduce((s, x) => s + Number(x.amount || 0), 0);
+    // Receipts already waiting for this EMI: approved partials plus partials
+    // still pending because approvals are listed newest first. Exclude this
+    // card so the preview never counts the receipt being approved twice.
+    const pf = typeof partialsForEmi === 'function'
+      ? partialsForEmi(d.loanId, d.emiNum)
+      : { approved: [], pending: [], approvedTotal: 0 };
+    const priorPartials = pf.approved || [];
+    const otherPending = (pf.pending || []).filter(x => x.id !== p.id);
+    const priorTotal = Number(pf.approvedTotal || 0)
+      + otherPending.reduce((s, x) => s + Number((x.data && x.data.amount) || 0), 0);
     const emiExpected = Number(d.expectedAmount)
-      || priorPartials.reduce((m, x) => Math.max(m, Number(x.expected || 0)), 0);
+      || priorPartials.reduce((m, x) => Math.max(m, Number(x.expected || 0)), 0)
+      || otherPending.reduce((m, x) => Math.max(m, Number((x.data && x.data.expectedAmount) || 0)), 0);
     const afterThis = emiExpected > 0
       ? Math.max(0, emiExpected - priorTotal - Number(d.amount || 0)) : 0;
+    // Non-partial reasons fold every open receipt into one logged row. Show the
+    // split plainly so the admin can see exactly what will reach Cashflow.
+    const reasonLower = String(d.miscType || d.reason || '').toLowerCase().trim();
+    const foldsReceipts = reasonLower === 'early loan closing settlement'
+      || reasonLower.indexOf('multiple emi payment') === 0
+      || reasonLower === 'extra emi received'
+      || reasonLower === 'late payment fine included'
+      || reasonLower === 'default adjustment';
+    const showFold = foldsReceipts && priorTotal > 0;
+    const diffNote = Math.abs(diff) > 1 ? ` (${diff>0?'+':'–'}${fmt(Math.abs(diff))})` : '';
     detail = `<div class="appr-detail">
       <div class="kv kv-big appr-summary">
         <span class="kv-l">Name</span>   <span class="kv-v">${d.customerName}</span>
-        <span class="kv-l">Amount</span> <span class="kv-v">${fmt(d.amount)}${Math.abs(diff)>1?` (${diff>0?'+':'–'}${fmt(Math.abs(diff))})`:''}</span>
+        ${showFold ? `<span class="kv-l">Partial payment received</span><span class="kv-v">${fmt(priorTotal)}</span>` : ''}
+        <span class="kv-l">${showFold ? 'New payment received' : 'Amount'}</span> <span class="kv-v">${fmt(d.amount)}${showFold ? '' : diffNote}</span>
+        ${showFold ? `<span class="kv-l">Amount to be logged</span><span class="kv-v" style="color:#0F6E56">${fmt(priorTotal + Number(d.amount || 0))}</span>` : ''}
         <span class="kv-l">Date</span>   <span class="kv-v">${fmtDateDD(d.date)}</span>
-        ${priorTotal ? `<span class="kv-l">Already received</span><span class="kv-v">${fmt(priorTotal)}</span>` : ''}
-        ${priorTotal ? `<span class="kv-l">After approval</span><span class="kv-v" style="color:${afterThis<=1?'#0F6E56':'#A32D2D'}">${afterThis<=1?'Complete - logs one '+fmt(emiExpected)+' row':fmt(afterThis)+' still due'}</span>` : ''}
+        ${!showFold && priorTotal ? `<span class="kv-l">Already received</span><span class="kv-v">${fmt(priorTotal)}</span>` : ''}
+        ${!showFold && priorTotal ? `<span class="kv-l">After approval</span><span class="kv-v" style="color:${afterThis<=1?'#0F6E56':'#A32D2D'}">${afterThis<=1?'Complete - logs one '+fmt(emiExpected)+' row':fmt(afterThis)+' still due'}</span>` : ''}
       </div>
       <div class="appr-extra-col">
         <div class="appr-extra">

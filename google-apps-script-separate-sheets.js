@@ -375,7 +375,7 @@ function handleGet(e, opts) {
         return stdByLoan[loanId];
       };
       const partials = rows
-        .filter(r => String(r[1]).toLowerCase()==='approved')
+        .filter(r => String(r[1] || '').toLowerCase().trim() === 'approved')
         .map(r => {
           const amount = parseFloat(r[15])||0;
           const misc = parseFloat(r[14])||0;
@@ -1433,6 +1433,12 @@ function doPost(e) {
             const remaining = duration - numRcv;
 
             if (remaining > 0) {
+              // Approved/pending partial receipts for the EMI being closed are
+              // money already received. Fold them into the settlement total so
+              // they reach the logged cashflow instead of being stranded once
+              // this EMI is logged.
+              const openReceipts = readOpenReceiptsForEmi_(ss, String(row[5] || '').trim(), id);
+              const partialTotal = openReceipts.reduce((s, p) => s + p.amount, 0);
               // Parse EMI start date for computing per-EMI scheduled dates
               const vEmiStart = requireSheetDate_('EMI Start Date', loanRow[C.emiStartDate], true);
               const emiStart = vEmiStart ? parseFlexDate(vEmiStart) : null;
@@ -1445,7 +1451,7 @@ function doPost(e) {
               for (let i = 0; i < remaining; i++) {
                 const slotIdx = numRcv + i;
                 const isLast  = (i === remaining - 1);
-                const cash    = isLast ? settlementAmt : 0;
+                const cash    = isLast ? settlementAmt + partialTotal : 0;
 
                 // Compute scheduled EMI date
                 let scheduledDate = '';
@@ -1460,8 +1466,10 @@ function doPost(e) {
                   receivedDate, 'Early loan closing settlement'));
               }
               // One bulk write instead of one appendRow per EMI.
-              if (newRows.length)
+              if (newRows.length) {
                 logSheet.getRange(logSheet.getLastRow() + 1, 1, newRows.length, 12).setValues(newRows);
+                deleteReceiptsByIds_(ss, openReceipts);
+              }
             }
           }
           deleteFromSheet(ss, sheetName, id);
@@ -1490,6 +1498,11 @@ function doPost(e) {
               const dur    = requireInt_('EMI Duration', loanRow[C.emiDuration], {min:0});
               const fill   = Math.max(0, Math.min(count, dur - numRcv));
               if (fill > 0) {
+                // Fold approved/pending partial receipts on the starting EMI
+                // into this batch. They are already-received money; leaving them
+                // in Unapproved_EMI once the EMI is logged would strand them.
+                const openReceipts = readOpenReceiptsForEmi_(ss, String(row[5] || '').trim(), id);
+                const partialTotal = openReceipts.reduce((s, p) => s + p.amount, 0);
                 const vEmiStart = requireSheetDate_('EMI Start Date', loanRow[C.emiStartDate], true);
                 const emiStart = vEmiStart ? parseFlexDate(vEmiStart) : null;
                 const logSheet  = ensureSheet(ss, LOGGED_EMI_SHEET,
@@ -1499,7 +1512,7 @@ function doPost(e) {
                 for (let i = 0; i < fill; i++) {
                   const slotIdx = numRcv + i;
                   const isLast  = (i === fill - 1);
-                  const cash    = isLast ? totalAmt : 0;
+                  const cash    = isLast ? totalAmt + partialTotal : 0;
                   let scheduledDate = '';
                   if (emiStart) {
                     const d = new Date(emiStart);
@@ -1511,8 +1524,10 @@ function doPost(e) {
                     receivedDate, 'Extra EMI received'));
                 }
                 // One bulk write instead of one appendRow per EMI.
-                if (newRows.length)
+                if (newRows.length) {
                   logSheet.getRange(logSheet.getLastRow() + 1, 1, newRows.length, 12).setValues(newRows);
+                  deleteReceiptsByIds_(ss, openReceipts);
+                }
               }
             }
           }
@@ -1524,19 +1539,33 @@ function doPost(e) {
           // sum covers the standard EMI we write exactly one logged-EMI row and
           // delete every partial row plus the row being approved.
           const emiKey = String(row[5] || '').trim();
-          const partials = readApprovedPartialsForEmi_(ss, emiKey);
-          const partialTotal = partials.reduce((s, p) => s + p.amount, 0);
+          // Approved partials AND still-pending receipts for this EMI. The
+          // approvals list shows newest first, so the receipt that completes an
+          // EMI is often approved before the older partials. Counting only
+          // approved rows would log the last amount alone and lose the rest.
+          const openReceipts = readOpenReceiptsForEmi_(ss, emiKey, id);
+          const receiptTotal = openReceipts.reduce((s, p) => s + p.amount, 0);
           const thisAmount = row[15];
-          const expected = loanMonthlyEmi_(ss, emiKey.replace(/_\d+$/, ''), ctx && ctx.stdEmi)
-            || partialExpected_(row)
-            || partials.reduce((m, p) => Math.max(m, partialExpected_(p.row)), 0);
-          const total = partialTotal + thisAmount;
-          const complete = expected > 0 && total >= expected - 1;
+          // Completeness is judged against exactly what the loan-detail Collect
+          // button shows: Data monthly EMI less any Extra EMI Received already
+          // held for the loan. The old code compared against the raw monthly EMI,
+          // so a receipt that covered the displayed Collect amount still looked
+          // short and was pushed through the force-complete branch.
+          const loanKey = emiKey.replace(/_\d+$/, '');
+          const fallbackExpected = partialExpected_(row)
+            || openReceipts.reduce((m, p) => Math.max(m, partialExpected_(p.row)), 0);
+          const basis = loanEmiBasis_(ss, loanKey,
+            ctx && (ctx.emiBasis || (ctx.emiBasis = {})));
+          const stdEmi = basis ? basis.std : fallbackExpected;
+          const extraEmi = basis ? basis.extra : 0;
+          const expected = basis ? Math.max(0, stdEmi - extraEmi) : fallbackExpected;
+          const total = receiptTotal + thisAmount;
+          const measurable = stdEmi > 0;
+          const complete = measurable && total >= expected - 1;
           // Without a loan row / usable MISC we cannot tell whether the EMI is
           // covered. In that case never invent a MISC value: either log a lone
           // receipt as submitted (old behaviour), or keep it approved when other
           // receipts are already waiting, so nothing is lost.
-          const measurable = expected > 0;
           const miscTypeLower = String(miscType || '').toLowerCase().trim();
           const isExplicitPartial = miscTypeLower === 'partial payment';
           const forceCompleteReasons = ['extra emi received', 'late payment fine included', 'early loan closing settlement', 'default adjustment'];
@@ -1564,25 +1593,34 @@ function doPost(e) {
           }
 
           if (!complete && !isExplicitPartial && isForceComplete && measurable) {
-            appendToLoggedEmi(ss, row);
+            // A reason like "Extra EMI received" says "log this receipt even if
+            // the EMI still looks short". It must NOT discard earlier receipts:
+            // those rows are about to be deleted, so logging only the current
+            // amount would permanently lose their money from Cashflow and turn
+            // MISC into (this receipt - full EMI). Aggregate every receipt
+            // waiting for this EMI; if there are none, the old single-row
+            // behaviour is still correct.
+            if (openReceipts.length) appendAggregatedEmi_(ss, row, total, expected, measurable);
+            else appendToLoggedEmi(ss, row);
             deleteFromSheet(ss, sheetName, id);
-            deleteApprovedPartialsForEmi_(ss, emiKey, '');
+            deleteReceiptsByIds_(ss, openReceipts);
             return {
               ok: true,
               loanId: String(row[5] || '').replace(/_\d+$/, '')
             };
           }
 
-          if (!partials.length && (!measurable || miscType !== 'partial payment')) {
+          if (!openReceipts.length && (!measurable || !isExplicitPartial)) {
             // Ordinary full EMI, or a row we cannot measure with no other
             // receipts — log it as-is rather than invent MISC.
             appendToLoggedEmi(ss, row);
             deleteFromSheet(ss, sheetName, id);
           } else {
-            // Fully collected: one logged row for the whole EMI.
-            appendAggregatedEmi_(ss, row, total, expected);
+            // Fully collected: one logged row for the whole EMI, folding in
+            // every approved and pending receipt that was waiting on it.
+            appendAggregatedEmi_(ss, row, total, expected, measurable);
             deleteFromSheet(ss, sheetName, id);
-            deleteApprovedPartialsForEmi_(ss, emiKey, '');
+            deleteReceiptsByIds_(ss, openReceipts);
           }
         }
       }
@@ -2138,51 +2176,121 @@ function loanMonthlyEmi_(ss, loanId, cache) {
   return val;
 }
 
-function readApprovedPartialsForEmi_(ss, emiId) {
+// The EMI basis the agent was actually told to collect: the Data-tab monthly EMI
+// less any "Extra EMI Received" already held for the loan. The loan-detail
+// Collect button (js/emi.js) has always subtracted that extra amount, so using
+// the raw monthly EMI here made the server demand more than the screen asked
+// for. That mismatch is what pushed a receipt that fully covered the displayed
+// Collect amount into the force-complete path. Returns null when the loan (or
+// its monthly EMI) cannot be found, so callers can fall back to row data.
+function loanEmiBasis_(ss, loanId, cache) {
+  const key = String(loanId || '').trim();
+  if (!key) return null;
+  if (cache && Object.prototype.hasOwnProperty.call(cache, key)) return cache[key];
+  let basis = null;
+  try {
+    const ds = ss.getSheetByName(DATA_SHEET);
+    if (ds && ds.getLastRow() > 1) {
+      const ids = ds.getRange(2, C.loanId + 1, ds.getLastRow() - 1, 1).getValues();
+      for (let i = 0; i < ids.length; i++) {
+        if (String(ids[i][0]).trim() === key) {
+          const std = parseFloat(ds.getRange(i + 2, C.monthlyEmi + 1, 1, 1).getValues()[0][0]) || 0;
+          const extra = parseFloat(ds.getRange(i + 2, C.extraEmiReceived + 1, 1, 1).getValues()[0][0]) || 0;
+          if (std > 0) basis = { std: std, extra: extra };
+          break;
+        }
+      }
+    }
+  } catch (e) { basis = null; }
+  if (cache) cache[key] = basis;
+  return basis;
+}
+
+// Every receipt still waiting in Unapproved_EMI for this EMI_ID, whether it has
+// been approved or is still pending. Pending does not mean unpaid: the money
+// was taken and the row just has not been reviewed. `exceptId` skips the row
+// being approved right now so it is never counted twice.
+function readOpenReceiptsForEmi_(ss, emiId, exceptId) {
   const key = String(emiId || '').trim();
+  const skip = String(exceptId == null ? '' : exceptId);
   const out = [];
   const sheet = ss.getSheetByName(UNAPP_EMI_SHEET);
   if (!key || !sheet || sheet.getLastRow() < 2) return out;
   const data = sheet.getDataRange().getValues();
   for (let i = 1; i < data.length; i++) {
-    if (String(data[i][5] || '').trim() === key
-        && String(data[i][1] || '').toLowerCase() === 'approved') {
-      const normalized = normalizePendingEmiRow_(data[i]);
-      out.push({
-        rowNumber: i + 1,
-        amount: normalized[15],
-        misc: normalized[14],
-        row: normalized,
-      });
+    const status = String(data[i][1] || '').toLowerCase().trim();
+    if (String(data[i][5] || '').trim() !== key) continue;
+    if (status !== 'approved' && status !== 'pending') continue;
+    if (skip && String(data[i][0] || '') === skip) continue;
+    // A pending row is only folded in when it looks like a partial receipt.
+    // A separate pending full/final submission for the same EMI is left alone
+    // so approving one receipt cannot silently swallow another.
+    if (status === 'pending') {
+      const rawAmt = Number(data[i][15]);
+      const rawMisc = Number(data[i][14]);
+      const rowExpected = (isFinite(rawAmt) && isFinite(rawMisc))
+        ? Math.max(0, rawAmt - rawMisc) : 0;
+      const typeLower = String(data[i][16] || '').toLowerCase().trim();
+      const looksPartial = typeLower === 'partial payment'
+        || (rowExpected > 0 && rawAmt < rowExpected - 1);
+      if (!looksPartial) continue;
     }
+    let amount, misc;
+    try {
+      const normalized = normalizePendingEmiRow_(data[i]);
+      amount = normalized[15];
+      misc = normalized[14];
+    } catch (e) {
+      // Only the money columns matter for aggregation. A legacy row with a bad
+      // date/text field still counts if its amounts are usable; otherwise the
+      // error is re-thrown so the admin fixes it instead of losing the money.
+      amount = Number(data[i][15]);
+      misc = Number(data[i][14]);
+      if (!isFinite(amount) || !isFinite(misc)) throw e;
+    }
+    out.push({
+      id: String(data[i][0] || ''),
+      rowNumber: i + 1,
+      status: status,
+      amount: amount,
+      misc: misc,
+      row: data[i],
+    });
   }
   return out;
 }
 
-function deleteApprovedPartialsForEmi_(ss, emiId, exceptId) {
-  const key = String(emiId || '').trim();
+// Removes exactly the receipts that were just folded into one logged row, so
+// none of them can be approved again later. Deletion is by receipt id, not by
+// "every row for this EMI": readOpenReceiptsForEmi_ deliberately skips some
+// pending rows (a separate full/final submission), and those must survive.
+// Bottom-up so deleting a lower row never shifts the row numbers above it.
+function deleteReceiptsByIds_(ss, receipts) {
+  const ids = {};
+  (receipts || []).forEach(p => {
+    const id = String(p && p.id != null ? p.id : '').trim();
+    if (id) ids[id] = true;
+  });
+  if (!Object.keys(ids).length) return;
   const sheet = ss.getSheetByName(UNAPP_EMI_SHEET);
-  if (!key || !sheet || sheet.getLastRow() < 2) return;
+  if (!sheet || sheet.getLastRow() < 2) return;
   const data = sheet.getDataRange().getValues();
-  // Bottom-up so deleting a lower row never shifts the row numbers above it.
   for (let i = data.length - 1; i >= 1; i--) {
-    if (String(data[i][5] || '').trim() === key
-        && String(data[i][1] || '').toLowerCase() === 'approved'
-        && (!exceptId || String(data[i][0]) !== String(exceptId))) {
-      sheet.deleteRow(i + 1);
-    }
+    if (ids[String(data[i][0] || '').trim()]) sheet.deleteRow(i + 1);
   }
 }
 
 // Writes one logged-EMI row for the whole EMI. `row` supplies identity fields
 // (EMI_ID, customer, model, dates); the amount columns are rebuilt from the sum
-// of all receipts. A fully collected EMI gets MISC 0 and a blank reason.
-function appendAggregatedEmi_(ss, row, total, expected) {
+// of all receipts. `measured` says whether `expected` is a real target: with a
+// known target the row records the true difference, otherwise MISC stays neutral.
+// A fully collected EMI gets MISC 0 and a blank reason.
+function appendAggregatedEmi_(ss, row, total, expected, measured) {
   const out = row.slice();
-  const diff = Math.round((total - expected) * 100) / 100;
-  out[14] = Math.abs(diff) > 1 ? diff : 0;                                    // MISC
+  const diff = measured ? Math.round((total - expected) * 100) / 100 : 0;
+  out[14] = measured && Math.abs(diff) > 1 ? diff : 0;                        // MISC
   out[15] = total;                                                            // Cashflow
-  out[16] = Math.abs(diff) > 1 ? (String(row[16] || '').trim() || 'Extra EMI received') : '';
+  out[16] = measured && Math.abs(diff) > 1 ? (String(row[16] || '').trim() || 'Extra EMI received') : '';
   appendToLoggedEmi(ss, out);
 }
 
