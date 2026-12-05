@@ -95,6 +95,16 @@ function customerKeyOfLoan(l) {
   return String((l && (l.customerId || l.customerName)) || '').trim();
 }
 
+// Loan IDs look like "AKS/1024"; the part before the slash is the customer ID.
+// The banner puts that in the search box so the visible text matches what the
+// exact customer filter is doing, instead of a possibly shared customer name.
+function customerIdOfLoan(l) {
+  const loanId = String((l && l.loanId) || '').trim();
+  const slash = loanId.indexOf('/');
+  if (slash > 0) return loanId.slice(0, slash).trim();
+  return String((l && l.customerId) || loanId).trim();
+}
+
 function clearOverviewCustomerFilter() {
   _ovCustomerFilterKey = '';
 }
@@ -1291,7 +1301,9 @@ document.addEventListener('click', function(e) {
 });
 
 // The ribbon at the top of the detail (Loan ID + customer name) shows every
-// card belonging to that customer, exactly like typing their name in search.
+// card belonging to that customer. The search box shows the customer ID (the
+// loan ID prefix before "/"), not the name, so it never looks like a name
+// search when the filter is actually an exact customer match.
 // Portrait hides the list behind the detail sheet, so close it there; in
 // landscape the master-detail layout keeps the detail open and filters the
 // left column.
@@ -1305,7 +1317,7 @@ function showCustomerLoans() {
   if (!key) return;
   _ovCustomerFilterKey = key;
   const inp = $('ov-search');
-  if (inp) inp.value = loan.customerName || key;
+  if (inp) inp.value = customerIdOfLoan(loan) || key;
   toggleOverviewAllCards();
   mobSwitchOvCol('all');
   if (window.matchMedia('(orientation: portrait)').matches) closeOverviewDetail();
