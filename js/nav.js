@@ -54,7 +54,7 @@ function goTo(pg) {
   $('alert-box').innerHTML = '';
   if (pg === 'new-loan')  initNewLoanPage();
   if (pg === 'approvals') { renderApprovals($('appr-search') ? $('appr-search').value : ''); mobSwitchApprCol('loan'); }
-  if (pg === 'all-loans') { $('ov-detail').style.display = 'none'; if ($('ov-detail-ph')) $('ov-detail-ph').style.display = ''; S.showOverviewRevised = false; S.showOverviewPartials = false; S.showOverviewOverdue = false; S.showOverviewLoans = false; S.showOverviewNewSim = false; renderAllOverview(''); mobSwitchOvCol('all'); syncSearchScopeWidth(); }
+  if (pg === 'all-loans') { $('ov-detail').style.display = 'none'; if ($('ov-detail-ph')) $('ov-detail-ph').style.display = ''; S.showOverviewRevised = false; S.showOverviewPartials = false; S.showOverviewOverdue = false; S.showOverviewLoans = false; S.showOverviewNewSim = false; if (typeof clearOverviewCustomerFilter === 'function') clearOverviewCustomerFilter(); const ovs = $('ov-search'); if (ovs) ovs.value = ''; renderAllOverview(''); mobSwitchOvCol('all'); syncSearchScopeWidth(); }
   if (pg === 'my-subs')   renderMySubs();
   if (pg === 'emi-msgs')  initEmiMsgsPage();
   if (pg === 'stock')     initStockPage();

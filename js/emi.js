@@ -8,9 +8,11 @@ function debounced(fn, key, ms) {
   _debounceTimers[key] = setTimeout(fn, ms);
 }
 function onSearchInput(v) {
+  clearOverviewCustomerFilter();
   debounced(() => renderAllOverview(v), 'ov-search', 250);
 }
 function clearOverviewSearch() {
+  clearOverviewCustomerFilter();
   const inp = $('ov-search');
   if (inp) { inp.value = ''; renderAllOverview(''); inp.focus(); }
 }
@@ -79,6 +81,34 @@ function overviewMatches(l, q, scope) {
     String(l.aadhaarPan || '').toLowerCase().includes(q) ||
     String((l.lockAppCode || l.lockingAppCode) || '').toLowerCase().includes(q) ||
     custFields.some(f => String(f || '').toLowerCase().includes(q));
+}
+
+// Customer banner filter. Clicking the Loan ID / customer name ribbon shows
+// every card belonging to that customer, using the same grouping key as the
+// Customer's Codes list (customerId, falling back to the name). It is a hidden
+// exact filter rather than a plain name search so two different customers who
+// happen to share a name never get mixed together. Any typing or Clear drops
+// it and hands control back to the normal search box.
+let _ovCustomerFilterKey = '';
+
+function customerKeyOfLoan(l) {
+  return String((l && (l.customerId || l.customerName)) || '').trim();
+}
+
+function clearOverviewCustomerFilter() {
+  _ovCustomerFilterKey = '';
+}
+
+// One place every card list filters through, so the customer banner behaves
+// like search in All, Revised, Partials, Loans and Overdue at once.
+function overviewFilterAllows(l, q) {
+  if (_ovCustomerFilterKey) return customerKeyOfLoan(l) === _ovCustomerFilterKey;
+  return q ? overviewMatches(l, q, overviewSearchScope()) : true;
+}
+
+function overviewFilterList(source, q) {
+  const list = Array.isArray(source) ? source : [];
+  return list.filter(l => overviewFilterAllows(l, q));
 }
 
 // ── Full-data load, retry and preemption ─────────────────────────────────
@@ -605,13 +635,50 @@ function smsLink(num) {
   const shown = String(num).trim();
   const dial = shown.replace(/[^0-9+]/g, '');
   if (!dial) return shown;
-  return `<a class="sms-link" href="sms:${dial}">${shown}</a>`;
+  return `<a class="sms-link" href="sms:${dial}">${shown}</a><button type="button" class="copy-btn" data-copy="${lockHtmlEsc(dial)}" title="Copy number" aria-label="Copy number">⧉</button>`;
 }
 
-function lockCodeLines(codes) {
+function lockHtmlEsc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// Which loan owns a lock-app code? Customer's Codes merges the codes of every
+// loan belonging to one customer, so a tap on one has to find its owning card.
+// Prefer a different loan than the one already open, so tapping a code that
+// also sits on the current loan still visibly moves to its own card. Falls
+// back to the current/first match, and then to no link at all.
+function loanIdForLockCode(code, currentLoanId, customerKey, preferOther) {
+  let matches = (S.sheetLoans || []).filter(l => lockAppCodesOf(l).indexOf(code) !== -1);
+  if (!matches.length) return '';
+  if (customerKey) {
+    const sameCustomer = matches.filter(l => customerKeyOfLoan(l) === customerKey);
+    if (sameCustomer.length) matches = sameCustomer;
+  }
+  const target = (preferOther === false)
+    ? (matches.find(l => l.loanId === currentLoanId) || matches[0])
+    : (matches.find(l => l.loanId !== currentLoanId) || matches[0]);
+  return target.loanId || '';
+}
+
+function lockCodeLines(codes, opts) {
+  const clickable = !!(opts && opts.clickable);
+  const currentLoanId = opts && opts.currentLoanId;
+  const customerKey = opts && opts.customerKey;
+  const preferOther = !opts || opts.preferOther !== false;
   return codes.map(code => {
     const nums = simNumbersFor(code);
-    return code + ': ' + (nums.length ? '(' + nums.map(smsLink).join(', ') + ')' : '—');
+    let codeHtml = lockHtmlEsc(code);
+    let copyHtml = '';
+    if (clickable) {
+      const targetId = loanIdForLockCode(code, currentLoanId, customerKey, preferOther);
+      if (targetId) {
+        codeHtml = `<a href="#" class="lock-code-link" data-loanid="${lockHtmlEsc(targetId)}" title="Open loan ${lockHtmlEsc(targetId)}">${codeHtml}</a>`;
+      }
+      copyHtml = `<button type="button" class="copy-btn lock-code-copy" data-copy="${lockHtmlEsc(code)}" title="Copy code" aria-label="Copy code">⧉</button>`;
+    }
+    return copyHtml + codeHtml + ': ' + (nums.length ? '(' + nums.map(smsLink).join(', ') + ')' : '—');
   }).join('<br>');
 }
 
@@ -992,7 +1059,7 @@ function renderAllOverview(query) {
   const q = (query || '').toLowerCase();
   const scope = overviewSearchScope();
 
-  const filtered = q ? source.filter(l => overviewMatches(l, q, scope)) : source;
+  const filtered = overviewFilterList(source, q);
 
   // Buckets render in exactly this order in the All column: due today, then the
   // future, then the three overdue bands mild → severe, then the terminal three.
@@ -1165,6 +1232,85 @@ document.addEventListener('click', function(e) {
   }
 });
 
+// Lock-app codes inside Customer's Codes are links to the loan that owns them.
+document.addEventListener('click', function(e) {
+  const link = e.target.closest('#ov-detail .lock-code-link');
+  if (!link) return;
+  e.preventDefault();
+  const loanId = link.dataset.loanid;
+  if (loanId) selectOverviewLoan(loanId);
+});
+
+// Copy buttons sit beside the clickable codes and the detail ribbon. They never
+// trigger the link/banner they sit on: stopPropagation keeps the click local.
+function legacyCopyText(text) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (e) { return false; }
+}
+
+function copyWithFeedback(text, btn) {
+  const value = String(text == null ? '' : text);
+  if (btn && !btn.dataset.copyIcon) btn.dataset.copyIcon = btn.textContent;
+  const old = btn ? (btn.dataset.copyIcon || '⧉') : '';
+  const flash = (glyph) => {
+    if (!btn) return;
+    btn.textContent = glyph;
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = old; btn.classList.remove('copied'); }, 1200);
+  };
+  const ok = () => flash('✓');
+  const fail = () => flash('⚠');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(value).then(ok, () => { legacyCopyText(value) ? ok() : fail(); });
+  } else {
+    legacyCopyText(value) ? ok() : fail();
+  }
+}
+
+document.addEventListener('click', function(e) {
+  const btn = e.target.closest('.copy-btn');
+  if (!btn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  let text = btn.dataset.copy;
+  if (text == null || text === '') {
+    const target = btn.dataset.copyTarget ? $(btn.dataset.copyTarget) : null;
+    text = target ? target.textContent : '';
+  }
+  copyWithFeedback(text, btn);
+});
+
+// The ribbon at the top of the detail (Loan ID + customer name) shows every
+// card belonging to that customer, exactly like typing their name in search.
+// Portrait hides the list behind the detail sheet, so close it there; in
+// landscape the master-detail layout keeps the detail open and filters the
+// left column.
+function showCustomerLoans() {
+  const loanId = S.selectedEmiLoanId;
+  if (!loanId) return;
+  const loan = (S.sheetLoans && S.sheetLoans.find(l => l.loanId === loanId))
+    || (() => { const l = S.loans.find(l => l.loanId === loanId); return l ? { ...l.data } : null; })();
+  if (!loan) return;
+  const key = customerKeyOfLoan(loan);
+  if (!key) return;
+  _ovCustomerFilterKey = key;
+  const inp = $('ov-search');
+  if (inp) inp.value = loan.customerName || key;
+  toggleOverviewAllCards();
+  mobSwitchOvCol('all');
+  if (window.matchMedia('(orientation: portrait)').matches) closeOverviewDetail();
+}
+
 async function selectOverviewLoan(loanId) {
   showLoader();
   try {
@@ -1202,6 +1348,7 @@ async function selectOverviewLoan(loanId) {
       head.style.setProperty('--dh-text',   fill.tc || '#1a1a1a');
       head.style.setProperty('--dh-sub',    fill.sc || '#888');
       head.style.setProperty('--dh-hover',  fill.tc === '#fff' ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.08)');
+      head.style.setProperty('--dh-btn-bg', fill.tc === '#fff' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.045)');
     }
 
     $('ov-detail-loanid').textContent = loanId;
@@ -1583,6 +1730,7 @@ async function selectOverviewLoan(loanId) {
           cdRows.map(r => `<span class="kv-l">${r[0]}</span><span class="kv-v">${r[1]}</span>`).join('') +
           `</div>`;
       }
+    const mainCustomerKey = String(loan.customerId || loan.customerName || '').trim();
     const mainRows = [
       ['Bill Date', Dtf(loan.billDate)],
       ['Maximum Interest Discount Amount', Mf(loan.maxInterestDiscount)],
@@ -1591,15 +1739,15 @@ async function selectOverviewLoan(loanId) {
       ['Customer Mobile No', loan.phone ? smsLink(loan.phone) : '—'],
       ['Guarantor / Alternate No / Comments', (() => { const g = String(loan.guarantor||'').trim(); if (!g) return '—'; const m = g.match(/\b(\d{10})\b/); if (m) return g.replace(m[1], smsLink(m[1])); return g; })()],
       ['Locking App', Df(loan.lockingApp)],
-      ['Lock App Code', (lockAppCodesOf(loan).length ? lockCodeLines(lockAppCodesOf(loan)) : '—')],
+      ['Lock App Code', (lockAppCodesOf(loan).length ? lockCodeLines(lockAppCodesOf(loan), { clickable: true, currentLoanId: loan.loanId, customerKey: mainCustomerKey, preferOther: false }) : '—')],
       ['Customer\'s Codes', (() => {
-        const key = String(loan.customerId || loan.customerName || '').trim();
+        const key = mainCustomerKey;
         const custCodes = [];
         if (key) (S.sheetLoans || []).forEach(l => {
           if (String(l.customerId || l.customerName || '').trim() !== key) return;
           lockAppCodesOf(l).forEach(c => { if (custCodes.indexOf(c) === -1) custCodes.push(c); });
         });
-        return custCodes.length ? lockCodeLines(custCodes) : '—';
+        return custCodes.length ? lockCodeLines(custCodes, { clickable: true, currentLoanId: loan.loanId, customerKey: key }) : '—';
       })()],
       ['Lock App Removed', Boolf(loan.lockRemoved)],
       ['Loan Status', loanStatusLabel(loan)],
@@ -1788,7 +1936,7 @@ function renderOverviewLoans() {
   if (!el) return;
   const source = (S.sheetLoans && S.sheetLoans.length) ? S.sheetLoans : [];
   const q = ($('ov-search') ? $('ov-search').value : '').toLowerCase();
-  let loans = q ? source.filter(l => overviewMatches(l, q, overviewSearchScope())) : source;
+  let loans = overviewFilterList(source, q);
   loans = [...loans]; // copy
   loans.sort((a, b) => {
     const da = a.billDate ? new Date(a.billDate) : new Date(0);
@@ -2133,7 +2281,7 @@ function renderOverviewRevised() {
   if (!el) return;
   const q = (($('ov-search') ? $('ov-search').value : '') || '').toLowerCase();
   const source = (S.sheetLoans && S.sheetLoans.length) ? S.sheetLoans : [];
-  const filtered = q ? source.filter(l => overviewMatches(l, q, overviewSearchScope())) : source;
+  const filtered = overviewFilterList(source, q);
   const today = new Date(); today.setHours(0,0,0,0);
   const hasRevDates = filtered.filter(l => {
     // Revised dates (including Mobile Jabt) are irrelevant once a loan is
@@ -2192,7 +2340,7 @@ function renderOverviewPartials() {
   const partialLoanIds = new Set(pts.map(p => p.loanId));
   const source = (S.sheetLoans && S.sheetLoans.length) ? S.sheetLoans : [];
   let loans = source.filter(l => partialLoanIds.has(l.loanId));
-  if (q) loans = loans.filter(l => overviewMatches(l, q, overviewSearchScope()));
+  loans = overviewFilterList(loans, q);
   if (!loans.length) {
     el.innerHTML = '<div class="emi-col-empty">No loans with partial payments</div>';
     return;
@@ -2244,6 +2392,7 @@ function renderOverviewOverdue() {
   if (!el) return;
   const source = (S.sheetLoans && S.sheetLoans.length) ? S.sheetLoans : [];
   const q = ($('ov-search') ? $('ov-search').value : '').toLowerCase();
+  const hasSearchOrCustomerFilter = !!(_ovCustomerFilterKey || q);
   const loanCounts = customerLoanIdCounts(source);
   // Fixed column widths shared by every card: the badge text and customer name
   // both move left when these shrink, while their columns stay aligned across
@@ -2252,7 +2401,7 @@ function renderOverviewOverdue() {
   const idTagWidth = 42;
   const today = new Date(); today.setHours(0,0,0,0);
   const overdue = source.filter(l => {
-    if (q && !overviewMatches(l, q, overviewSearchScope())) return false;
+    if (!overviewFilterAllows(l, q)) return false;
     if (l.isDefaulted || l.isSettled || l.status === 'Defaulted' || l.status === 'Settled'
         || l.emiCompleted || l.status === 'Closed') return false;
     if (!l.nextEmiDate) return false;
@@ -2260,7 +2409,7 @@ function renderOverviewOverdue() {
     return due < today;
   });
   if (!overdue.length) {
-    el.innerHTML = q
+    el.innerHTML = hasSearchOrCustomerFilter
       ? '<div class="emi-col-empty">No overdue loans match your search</div>'
       : '<div class="emi-col-empty">All clear ✓</div>';
     return;

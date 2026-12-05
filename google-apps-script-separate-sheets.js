@@ -1600,7 +1600,7 @@ function doPost(e) {
             // MISC into (this receipt - full EMI). Aggregate every receipt
             // waiting for this EMI; if there are none, the old single-row
             // behaviour is still correct.
-            if (openReceipts.length) appendAggregatedEmi_(ss, row, total, expected, measurable);
+            if (openReceipts.length) appendAggregatedEmi_(ss, row, total, stdEmi, measurable);
             else appendToLoggedEmi(ss, row);
             deleteFromSheet(ss, sheetName, id);
             deleteReceiptsByIds_(ss, openReceipts);
@@ -1618,7 +1618,7 @@ function doPost(e) {
           } else {
             // Fully collected: one logged row for the whole EMI, folding in
             // every approved and pending receipt that was waiting on it.
-            appendAggregatedEmi_(ss, row, total, expected, measurable);
+            appendAggregatedEmi_(ss, row, total, stdEmi, measurable);
             deleteFromSheet(ss, sheetName, id);
             deleteReceiptsByIds_(ss, openReceipts);
           }
@@ -2282,15 +2282,18 @@ function deleteReceiptsByIds_(ss, receipts) {
 
 // Writes one logged-EMI row for the whole EMI. `row` supplies identity fields
 // (EMI_ID, customer, model, dates); the amount columns are rebuilt from the sum
-// of all receipts. `measured` says whether `expected` is a real target: with a
-// known target the row records the true difference, otherwise MISC stays neutral.
-// A fully collected EMI gets MISC 0 and a blank reason.
-function appendAggregatedEmi_(ss, row, total, expected, measured) {
+// of all receipts. MISC is ALWAYS Cashflow - the EMI's own amount, even when
+// Extra EMI Received lowered what had to be collected: that extra is a separate
+// credit, not part of this row's cashflow. `measured` says whether `emiAmount`
+// is a real target: without one, MISC stays neutral instead of inventing a value.
+function appendAggregatedEmi_(ss, row, total, emiAmount, measured) {
   const out = row.slice();
-  const diff = measured ? Math.round((total - expected) * 100) / 100 : 0;
-  out[14] = measured && Math.abs(diff) > 1 ? diff : 0;                        // MISC
+  const misc = measured ? Math.round((total - emiAmount) * 100) / 100 : 0;
+  out[14] = misc;                                                             // MISC = Cashflow - EMI amount
   out[15] = total;                                                            // Cashflow
-  out[16] = measured && Math.abs(diff) > 1 ? (String(row[16] || '').trim() || 'Extra EMI received') : '';
+  out[16] = measured && Math.abs(misc) > 1
+    ? (String(row[16] || '').trim() || 'Extra EMI received')
+    : '';
   appendToLoggedEmi(ss, out);
 }
 

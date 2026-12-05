@@ -13,7 +13,7 @@
   if (location.protocol === 'http:' || location.protocol === 'https:')
     document.write('<link rel="manifest" href="manifest.json">');
 </script>
-<link rel="stylesheet" href="css/styles.css?v=37">
+<link rel="stylesheet" href="css/styles.css?v=42">
 <style>
   #install-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:99999;align-items:center;justify-content:center}
   #install-overlay.show{display:flex}
@@ -256,9 +256,17 @@
           <div class="card" id="ov-detail" style="display:none">
             <div class="ov-detail-head">
               <div class="ov-detail-head-row">
-                <div>
-                  <div style="font-size:14px;font-weight:600" id="ov-detail-loanid"></div>
-                  <div style="font-size:12px;margin-top:2px" id="ov-detail-sub"></div>
+                <div class="ov-detail-who">
+                  <button type="button" class="btn btn-sm ov-detail-who-btn" onclick="showCustomerLoans()" title="Show all loans for this customer" aria-label="Show all loans for this customer">
+                    <span class="ov-detail-who-text">
+                      <span id="ov-detail-loanid" style="display:block;font-size:14px;font-weight:600"></span>
+                      <span id="ov-detail-sub" style="display:block;font-size:12px;margin-top:2px"></span>
+                    </span>
+                  </button>
+                  <div class="ov-detail-copy-col">
+                    <button type="button" class="copy-btn" data-copy-target="ov-detail-loanid" title="Copy Loan ID" aria-label="Copy Loan ID">⧉</button>
+                    <button type="button" class="copy-btn" data-copy-target="ov-detail-sub" title="Copy customer name" aria-label="Copy customer name">⧉</button>
+                  </div>
                 </div>
                 <div id="ov-detail-collect" style="text-align:center;display:none">
                   <div style="font-size:14px;font-weight:600" id="ov-detail-collect-main"></div>
@@ -690,12 +698,12 @@
 <!-- ── SCRIPTS (order matters) ────────────────────────────────────────── -->
 <script src="js/state.js?v=19"></script>
 <script src="js/ui.js?v=1"></script>
-<script src="js/version.js?v=21"></script>
+<script src="js/version.js?v=26"></script>
 <script src="js/snapshot.js?v=10"></script>
 <script src="js/auth.js?v=12"></script>
-<script src="js/nav.js?v=12"></script>
+<script src="js/nav.js?v=13"></script>
 <script src="js/loans.js?v=14"></script>
-<script src="js/emi.js?v=64"></script>
+<script src="js/emi.js?v=67"></script>
 <script src="js/approvals.js?v=23"></script>
 <script src="js/my-subs.js?v=4"></script>
 <script src="js/emi-messages.js?v=21"></script>
