@@ -422,6 +422,13 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
    so the far-right totals (Kunal Telecom / AKS Share) are fully reachable */
 .emi-table.stock-table { width: 100%; min-width: 900px; }
 
+/* Activated pill: a flat list with no group boxes, so give every cell a full
+   1px rule — the default 0.5px bottom-only divider made rows blur together. */
+.emi-table.stock-activated-table th,
+.emi-table.stock-activated-table td {
+  border: 1px solid #d8d5ea;
+}
+
 /* Stage action column (Sell / Deliver / Check activation) — admin only, so it
    never steals width from the product columns on a read-only stock tab. The
    buttons must stay on ONE line: wrapping them stacked the row into three

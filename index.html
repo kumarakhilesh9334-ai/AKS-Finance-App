@@ -13,7 +13,7 @@
   if (location.protocol === 'http:' || location.protocol === 'https:')
     document.write('<link rel="manifest" href="manifest.json">');
 </script>
-<link rel="stylesheet" href="css/styles.css?v=42">
+<link rel="stylesheet" href="css/styles.css?v=43">
 <style>
   #install-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:99999;align-items:center;justify-content:center}
   #install-overlay.show{display:flex}
@@ -428,6 +428,7 @@
       </div>
       <div class="stock-tabs" id="stock-pills">
           <button class="stock-tab active" data-f="available" onclick="setStockFilter('available')">Available</button>
+          <button class="stock-tab" data-f="activated" onclick="setStockFilter('activated')">Activated</button>
           <button class="stock-tab" data-f="costsheet" onclick="setStockFilter('costsheet')">Cost Sheet</button>
           <button class="stock-tab" data-f="sold" onclick="setStockFilter('sold')">Sold</button>
         <button class="stock-tab" data-f="undelivered" onclick="setStockFilter('undelivered')">Undelivered</button>
@@ -703,11 +704,11 @@
 <script src="js/auth.js?v=12"></script>
 <script src="js/nav.js?v=13"></script>
 <script src="js/loans.js?v=14"></script>
-<script src="js/emi.js?v=68"></script>
+<script src="js/emi.js?v=69"></script>
 <script src="js/approvals.js?v=23"></script>
 <script src="js/my-subs.js?v=4"></script>
 <script src="js/emi-messages.js?v=21"></script>
-<script src="js/stock.js?v=32"></script>
+<script src="js/stock.js?v=34"></script>
 
 <!-- ── Install Banner ─────────────────────────────────────────────────── -->
 <div id="install-overlay">

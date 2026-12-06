@@ -1,6 +1,6 @@
 // ── STOCK ───────────────────────────────────────────────────────────────────
 // Admin-only tab: shows stock rows from an external spreadsheet.
-// Pills: Available | Cost Sheet | Sold | Undelivered.
+// Pills: Available | Activated | Cost Sheet | Sold | Undelivered.
 // Available view is a four-level tree — Device > Brand > Model > Specs — and
 // each level collapses to one row showing its name, its unit count and the
 // summed Cost Price of everything under it. Undelivered is two levels —
@@ -49,13 +49,14 @@ let _stockSearchQ = '';
 
 const _STOCK_DISPLAY = {
   available:   { cols: ['Device','Brand','Model','Specs','IMEI_1','IMEI_2','Activation Date','Cost Price'] },
+  activated:   { cols: ['Activation Date','Model','Specs','IMEI_1','IMEI_2'] },
   costsheet:   { cols: ['Device','Model','Specs','Cost Price'] },
   sold:        { cols: ['Month Sold','Selling Date','Model','Specs','Customer Name','Payment Mode','IMEI_1','Cost Price','Selling Price','Kunal Telecom','AKS Share'] },
   undelivered: { cols: ['Model','Specs','Order Date','Marketplace','Paid By','Cost Price'] },
 };
 
 // Order the pills are offered in, and the keys renderStock understands.
-const _STOCK_FILTERS = ['available', 'costsheet', 'sold', 'undelivered'];
+const _STOCK_FILTERS = ['available', 'activated', 'costsheet', 'sold', 'undelivered'];
 
 // Columns sorted in descending order per view
 const _STOCK_SORT_DESC = {
@@ -1242,6 +1243,30 @@ function renderStock() {
     if (_stockFilter === 'costsheet') {
       // Flat roll-up: filter + collapse happen inside the builder.
       data = buildCostSheet(searchRows, headers);
+    } else if (_stockFilter === 'activated') {
+      // Activated but not yet sold: has a real activation date and an empty
+      // Selling Date. Flat table, newest activation first.
+      const aIdx = _stockActivationDateIndex(headers);
+      const sIdx = _colIndex(headers, 'Selling Date');
+      // Build each row in pill column order, the same shape the flat renderer
+      // expects from buildCostSheet — raw sheet rows are not in this order.
+      const colIdx = [
+        aIdx,
+        _colIndex(headers, 'Model'),
+        _colIndex(headers, 'Specs'),
+        _colIndex(headers, 'IMEI_1'),
+        _colIndex(headers, 'IMEI_2'),
+      ];
+      data = searchRows.filter(r => {
+        const hasActivation = aIdx >= 0 && _stockHasActivationDate(r[aIdx]);
+        const sold = sIdx >= 0 && r[sIdx] != null && String(r[sIdx]).trim() !== '';
+        return hasActivation && !sold;
+      }).map(r => colIdx.map(ci => ci >= 0 ? r[ci] : ''));
+      data.sort((a, b) => {
+        const da = parseSheetDate(a[0]);
+        const db = parseSheetDate(b[0]);
+        return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
+      });
     } else {
       const idx = cols.map(n => n === 'Paid By' ? _paidByCol(headers) : _colIndex(headers, n));
       const sIdx = _colIndex(headers, 'Selling Date');
@@ -1275,7 +1300,7 @@ function renderStock() {
   // Search with no rows in the current view gets a real explanation instead of
   // an empty table. The search chip stays visible so the query is never lost.
   if (q && !data.length) {
-    const view = { available:'Available', costsheet:'Cost Sheet', sold:'Sold',
+    const view = { available:'Available', activated:'Activated', costsheet:'Cost Sheet', sold:'Sold',
       undelivered:'Undelivered' }[_stockFilter] || 'this view';
     el.innerHTML = `<div class="stock-results-meta">0 of ${rows.length} rows<button type="button" class="stock-search-chip" onclick="clearStockSearch()" title="Clear search">🔍 ${_esc(qRaw)} ✕</button></div>
       <div class="stock-no-match">
@@ -1323,7 +1348,7 @@ function renderStock() {
     : '';
   el.innerHTML = `<div class="stock-results-meta">${data.length} of ${rows.length} rows${searchChip}${collapseBtn}</div>
     <div class="stock-table-scroll">
-      <table class="emi-table${_stockFilter === 'sold' ? ' stock-table' : ''}${_stockFilter === 'available' ? ' stock-avail-table' : ''}">
+      <table class="emi-table${_stockFilter === 'sold' ? ' stock-table' : ''}${_stockFilter === 'available' ? ' stock-avail-table' : ''}${_stockFilter === 'activated' ? ' stock-activated-table' : ''}">
         <thead><tr>${displayCols.map(h => {
           let cls = '';
           if (_stockFilter === 'available') {

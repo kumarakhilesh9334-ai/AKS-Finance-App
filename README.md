@@ -238,6 +238,10 @@ URL** is only needed when the page is not already open in that browser.
 Any Available row whose **Activation date** is filled is tinted **amber**, so a
 unit that is activated but still not marked sold is impossible to miss.
 
+The **Activated** pill is the flat audit list of those units: every row with an
+activation date and an empty **Selling Date**. It shows Activation Date, Model,
+Specs, IMEI_1 and IMEI_2, newest activation first.
+
 Activation pages are configured in `_STOCK_ACTIVATION_SITES` in `js/stock.js`:
 
 | Brand | Page |

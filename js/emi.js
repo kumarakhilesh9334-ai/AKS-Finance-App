@@ -1799,15 +1799,33 @@ async function selectOverviewLoan(loanId) {
       ['AKS Share', aksPct + '%'],
     ];
     const jabt = mobileJabtInfo(loan.loanId, loan);
-    const jabtHtml = jabt ? `
+    let jabtHtml = '';
+    if (jabt) {
+      // Copy payload for the share/WhatsApp step: Bill date, product link and
+      // resale price, one field per line, in the exact order the user asked for.
+      const MON = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+      const bd = parseSheetDate(loan.billDate);
+      const billDate = bd
+        ? String(bd.getDate()).padStart(2, '0') + '-' + MON[bd.getMonth()] + '-' + bd.getFullYear()
+        : (loan.billDate ? String(loan.billDate) : '—');
+      const resale = (jabt.resalePrice == null || jabt.resalePrice === '')
+        ? '—' : '₹ ' + Number(jabt.resalePrice).toLocaleString('en-IN');
+      const copyText = 'Bill date: ' + billDate + '\n'
+        + 'Product link: ' + (jabt.link || '—') + '\n'
+        + 'Resale price: ' + resale;
+      jabtHtml = `
       <div class="divider"></div>
-      <div style="font-size:12px;font-weight:500;color:#534AB7;margin-bottom:8px;text-align:left">Mobile Jabt Detail</div>
+      <div style="display:flex;align-items:center;gap:4px;margin-bottom:8px;text-align:left">
+        <span style="font-size:12px;font-weight:500;color:#534AB7">Mobile Jabt Detail</span>
+        <button type="button" class="copy-btn" data-copy="${lockHtmlEsc(copyText).replace(/\n/g, '&#10;')}" title="Copy Mobile Jabt detail" aria-label="Copy Mobile Jabt detail">⧉</button>
+      </div>
       <div class="kv" style="font-size:12px;text-align:left">
         <span class="kv-l">Date</span><span class="kv-v">${Df(jabt.date)}</span>
         <span class="kv-l">Resale Price</span><span class="kv-v">${Mf(jabt.resalePrice)}</span>
         <span class="kv-l">Recovery Charge</span><span class="kv-v">${Mf(recoveryChargeOf(loan.loanId, loan))}</span>
         <span class="kv-l">Flipkart Link</span><span class="kv-v">${jabt.link ? '<a href="'+jabt.link.replace(/"/g,'&quot;')+'" target="_blank" style="color:#534AB7;word-break:break-all">'+jabt.link+'</a>' : '—'}</span>
-      </div>` : '';
+      </div>`;
+    }
     const newSections = `
       <div class="divider"></div>
       <div style="font-size:12px;font-weight:500;color:#534AB7;margin-bottom:8px;text-align:left">Main Detail</div>
