@@ -50,7 +50,10 @@ async function doLogin() {
   if (label) label.textContent = 'Signing in…';
 
   try {
-    const u = v('l-user'), p = v('l-pin');
+    const u = v('l-user');
+    // Read the password raw: v() trims, and a password may legitimately start
+    // or end with a space once it is no longer a 6-character PIN.
+    const p = $('l-password') ? String($('l-password').value || '') : '';
 
     let user = null;
     let serverErr = '';
@@ -82,7 +85,7 @@ async function doLogin() {
     if (!user) {
       // Keep the error on screen until the next attempt — the old 3-second
       // auto-hide made a failed sign-in look like nothing had happened.
-      if (errEl) { errEl.textContent = serverErr || 'Invalid username or PIN'; errEl.style.display = 'block'; }
+      if (errEl) { errEl.textContent = serverErr || 'Invalid username or password'; errEl.style.display = 'block'; }
       return;
     }
 
@@ -165,7 +168,7 @@ function doLogout() {
   $('auth-screen').style.display = 'flex';
   $('app').style.display = 'none';
   $('l-user').value = '';
-  $('l-pin').value = '';
+  $('l-password').value = '';
 }
 
 function defPage() {
@@ -176,7 +179,7 @@ function defPage() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  $('l-pin').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  $('l-password').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 
   // 1. Instant restore from cached user (no network) — renders skeleton + cached cards immediately
   let cachedUser = null;

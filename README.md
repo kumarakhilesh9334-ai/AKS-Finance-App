@@ -55,8 +55,8 @@ Then add the admin as a new row:
 Rules that matter:
 
 - **ID** must be unique and non-empty.
-- **Username** and **PIN** are exactly what you type on the sign-in screen
-  (case sensitive).
+- **Username** and **PIN** (labelled **Password** on the sign-in screen) are
+  exactly what you type (case sensitive).
 - **Role** is `admin` or `agent`. Only `admin` gets Approvals, EMI Msgs and
   Stock, and only `admin` can edit stock.
 - The five permission columns (`loan`, `allLoans`, `approvals`, `submit`,
@@ -73,7 +73,7 @@ Rules that matter:
 > row *before* deploying this Apps Script version.
 
 > The old Users tab was also the only place with an **Unblock** button. A user
-> who fails 5 PIN attempts is blocked in Apps Script's Script Properties; open
+> who fails 5 password attempts is blocked in Apps Script's Script Properties; open
 > Apps Script → Project Settings → Script properties and delete
 > `blocked_<username>` to unblock them.
 
