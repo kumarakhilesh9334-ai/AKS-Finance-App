@@ -132,7 +132,7 @@ async function loadStock() {
 
 function applyStock(stock) {
   stock = (stock && stock.headers) ? stock : { headers: [], rows: [] };
-  // The sheet has two columns for payment info: 'Paid By' (bank/UPI) and 'Payment Mode' (Cash/AKS Fin).
+  // The sheet has two columns for payment info: 'Paid By' (bank/UPI) and 'Payment Mode' (Cash/AKS Fin/Other Fin/Personal).
   // They may both be named 'Payment Mode' or both 'Paid By' in the sheet.
   // Normalize: first occurrence → 'Paid By', second → 'Payment Mode'.
   const pmIndices = [];

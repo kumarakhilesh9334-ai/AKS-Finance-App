@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aks-finance-v52';
+const CACHE_NAME = 'aks-finance-v53';
 const PRECACHE = ['/'];
 
 self.addEventListener('install', e => {
