@@ -536,18 +536,22 @@ function renderMessageResults(messages) {
           <span style="font-size:12px;color:#666;margin-left:auto">${group.length}</span>
         </div>
         ${collapsed ? '' :
-          `<div style="overflow-x:auto"><table class="emi-table" style="width:100%"><thead><tr>
-            <th>Customer</th><th>Phone</th><th>Loan</th><th>EMI</th><th>Date</th><th>Action</th>
+          `<div style="overflow-x:auto"><table class="emi-table emsg-table" style="width:100%"><colgroup>
+            <col style="width:70%"><col style="width:30%">
+          </colgroup><thead><tr>
+            <th>Details</th><th style="text-align:right">WhatsApp</th>
           </tr></thead><tbody>` +
           group.map(m => {
             const url = `https://wa.me/91${m.phone}?text=${encodeURIComponent(m.msg)}`;
+            const emiId = m.loanId + '_' + (m.emiNum || '\u2014');
             return `<tr>
-              <td style="white-space:nowrap">${m.customerName}</td>
-              <td style="white-space:nowrap">${m.phone}</td>
-              <td style="white-space:nowrap">${m.loanId}</td>
-              <td>${m.emiNum || '\u2014'}</td>
-              <td style="white-space:nowrap">${fmtDisplayDate(m.date)}</td>
-              <td><a href="${url}" target="_blank" class="btn btn-sm" style="background:#25D366;color:#fff;border-color:#25D366;text-decoration:none;padding:10px 14px;min-height:44px;justify-content:center" onclick="return sendWithQr(this.href)">\uD83D\uDCF1 Send</a></td>
+              <td style="padding:4px 6px">
+                <div style="font-weight:600;color:#333;line-height:1.2">${m.customerName}</div>
+                <div style="font-size:11px;color:#777;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${emiId} &middot; ${fmtDisplayDate(m.date)}</div>
+              </td>
+              <td style="padding:2px 4px;text-align:right;vertical-align:middle">
+                <a href="${url}" target="_blank" class="btn btn-sm" style="display:flex;width:100%;align-items:center;gap:6px;box-sizing:border-box;justify-content:center;background:#25D366;color:#fff;border-color:#25D366;text-decoration:none;padding:7px 10px;min-height:0;white-space:nowrap" onclick="return sendWithQr(this.href)"><span>${m.phone}</span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="flex:0 0 auto"><path d="M20.52 3.48A11.94 11.94 0 0012.02 0C5.39 0 .02 5.37.02 12c0 2.12.55 4.19 1.6 6.02L0 24l6.14-1.6A11.95 11.95 0 0012.02 24C18.64 24 24 18.63 24 12c0-3.2-1.25-6.21-3.48-8.52zM12.02 21.8c-1.86 0-3.68-.5-5.27-1.44l-.38-.23-3.64.95.97-3.55-.25-.37A9.77 9.77 0 012.22 12c0-5.4 4.4-9.8 9.8-9.8 2.62 0 5.08 1.02 6.93 2.87A9.73 9.73 0 0121.82 12c0 5.4-4.4 9.8-9.8 9.8zm5.38-7.33c-.29-.15-1.72-.85-1.99-.95-.27-.1-.46-.15-.66.15-.2.29-.76.95-.93 1.14-.17.2-.34.22-.63.07-.29-.15-1.23-.45-2.35-1.45-.87-.77-1.45-1.72-1.62-2.01-.17-.29-.02-.45.13-.6.13-.13.29-.34.44-.51.15-.17.2-.29.29-.49.1-.2.05-.37-.02-.52-.07-.15-.66-1.59-.91-2.18-.24-.58-.49-.5-.66-.5h-.56c-.2 0-.52.07-.79.37-.27.29-1.04 1.02-1.04 2.49 0 1.47 1.07 2.89 1.22 3.09.15.2 2.1 3.2 5.08 4.49.71.31 1.27.49 1.7.63.72.23 1.37.2 1.89.12.58-.09 1.72-.7 1.96-1.38.24-.68.24-1.26.17-1.38-.07-.12-.27-.2-.56-.35z"/></svg></a>
+              </td>
             </tr>`;
           }).join('') +
           `</tbody></table></div>`

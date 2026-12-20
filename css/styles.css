@@ -865,6 +865,8 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
 .emi-table th,.emi-table td{padding:5px 6px;text-align:left;border-bottom:0.5px solid #eee;white-space:nowrap}
 .emi-table th{background:#f8f7ff;color:#534AB7;font-weight:600;font-size:11px;position:sticky;top:0}
 .emi-table tbody tr:hover{background:#fafafa}
+.emsg-table{table-layout:fixed;width:100%}
+.emsg-table th,.emsg-table td:not(:last-child){overflow:hidden;text-overflow:ellipsis}
 .emi-table .emi-tr.rcvd td{color:#27500A}
 .emi-table .emi-tr.next td{color:#534AB7;font-weight:500}
 .emi-table .emi-tr.ovd td{color:#A32D2D}
