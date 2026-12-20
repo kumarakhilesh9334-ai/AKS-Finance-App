@@ -1,19 +1,19 @@
 // ── STOCK ───────────────────────────────────────────────────────────────────
 // Admin-only tab: shows stock rows from an external spreadsheet.
-// Pills: Available | Activated | Cost Sheet | Sold | Undelivered.
-// Available view is a four-level tree — Device > Brand > Model > Specs — and
-// each level collapses to one row showing its name, its unit count and the
-// summed Cost Price of everything under it. Undelivered is two levels —
-// Model > Specs. Cost Sheet is a flat roll-up: one row per Device/Model/Specs
-// holding the HIGHEST cost seen, for units that have both an order and a
-// selling date. A leaf in the Available view carries four buttons — Copy IMEI_1,
-// Copy brand URL, Add/Edit date, Sell — and a leaf whose Activation date is
-// filled is tinted amber until the sale is logged.
+// Filters: All | Activated (like the All Loans filter row). Activated replaces
+// the pills with its own flat view. Pills: All | Available | Sold | Undelivered.
+// The All pill stacks Available, Sold and Undelivered as collapsible sections,
+// like the Revised Date view. Available is a four-level tree (Device > Brand >
+// Model > Specs) and Undelivered is two levels (Model > Specs); each level
+// collapses to its name, unit count and summed Cost Price. A leaf in the
+// Available view carries four buttons — Copy IMEI_1, Copy brand URL, Add/Edit
+// date, Sell — and a filled Activation date tints the row amber until sold.
 
 let _stock = { headers: [], rows: [] };
 let _stockLoaded = false;
+let _stockMode = 'all';
 let _stockFilter = 'available';
-// True while the IMEI search box holds a query. Used by the builders to ignore
+// True while the search box holds a query. Used by the builders to ignore
 // collapsed groups, so a matching unit is never hidden inside a closed group.
 let _stockSearchActive = false;
 // Admin-only actions. The Stock tab itself can be shared read-only through
@@ -43,20 +43,34 @@ let _stockUModelKeys = [];
 let _stockUSpecKeys = [];
 
 const _STOCK_AMT_COLS = ['cost price', 'selling price', 'kunal telecom', 'aks share'];
-// Set for the duration of renderStock so _stockCell can highlight IMEI hits in
-// every grouped view without changing any of the builders' data arguments.
+// Set for the duration of renderStock so _stockCell can highlight Brand/Model/
+// Customer Name hits without changing any of the builders' data arguments.
 let _stockSearchQ = '';
 
 const _STOCK_DISPLAY = {
+  all:         { cols: [] }, // rendered as three sections, each with its own table
   available:   { cols: ['Device','Brand','Model','Specs','IMEI_1','IMEI_2','Activation Date','Cost Price'] },
   activated:   { cols: ['Activation Date','Model','Specs','IMEI_1','IMEI_2'] },
-  costsheet:   { cols: ['Device','Model','Specs','Cost Price'] },
   sold:        { cols: ['Month Sold','Selling Date','Model','Specs','Customer Name','Payment Mode','IMEI_1','Cost Price','Selling Price','Kunal Telecom','AKS Share'] },
   undelivered: { cols: ['Model','Specs','Order Date','Marketplace','Paid By','Cost Price'] },
 };
 
-// Order the pills are offered in, and the keys renderStock understands.
-const _STOCK_FILTERS = ['available', 'activated', 'costsheet', 'sold', 'undelivered'];
+// Top filters and the four pills shown when the All filter is active.
+const _STOCK_MODES = ['all', 'activated'];
+const _STOCK_PILLS = ['all', 'available', 'sold', 'undelivered'];
+
+// The All pill shows these sections in this order.
+const _STOCK_ALL_SECTIONS = ['available', 'sold', 'undelivered'];
+const _STOCK_SECTION_META = {
+  available:   { label: 'Available',   color: '#2e7d32', bg: '#e8f5e9', icon: '\uD83D\uDFE2' },
+  sold:        { label: 'Sold',        color: '#1565C0', bg: '#e3f2fd', icon: '\uD83D\uDD35' },
+  undelivered: { label: 'Undelivered', color: '#c62828', bg: '#ffebee', icon: '\uD83D\uDD34' },
+};
+let _stockCollapsedSections = {};
+window.__stockSectionToggle = function (key) {
+  _stockCollapsedSections[key] = !_stockCollapsedSections[key];
+  renderStock();
+};
 
 // Columns sorted in descending order per view
 const _STOCK_SORT_DESC = {
@@ -70,10 +84,37 @@ async function initStockPage() {
   await loadStock();
 }
 
+// Filter row behaves like the All Loans toggles: Activated is a dedicated view
+// and hides the pill strip; All restores the selected stock pill.
+function _syncStockModeUi() {
+  const allBtn = $('stock-filter-all');
+  const actBtn = $('stock-filter-activated');
+  if (allBtn) {
+    allBtn.style.background = _stockMode === 'all' ? '#534AB7' : 'none';
+    allBtn.style.color = _stockMode === 'all' ? '#fff' : '#534AB7';
+  }
+  if (actBtn) {
+    actBtn.style.background = _stockMode === 'activated' ? '#D4A017' : 'none';
+    actBtn.style.color = _stockMode === 'activated' ? '#fff' : '#D4A017';
+  }
+  const pills = $('stock-pills');
+  if (pills) pills.style.display = _stockMode === 'all' ? '' : 'none';
+}
+
+function setStockMode(mode) {
+  _stockMode = _STOCK_MODES.indexOf(mode) !== -1 ? mode : 'all';
+  _syncStockModeUi();
+  renderStock();
+}
+
 function setStockFilter(f) {
-  _stockFilter = f;
+  if (_stockMode !== 'all') {
+    _stockMode = 'all';
+    _syncStockModeUi();
+  }
+  _stockFilter = _STOCK_PILLS.indexOf(f) !== -1 ? f : 'all';
   document.querySelectorAll('#stock-pills .stock-tab').forEach(btn => {
-    btn.classList.toggle('active', btn.getAttribute('data-f') === f);
+    btn.classList.toggle('active', btn.getAttribute('data-f') === _stockFilter);
   });
   renderStock();
 }
@@ -731,7 +772,7 @@ function _stockCell(c, header) {
     const n = parseFloat(c);
     return isNaN(n) ? _esc(c) : _stockAmt(n);
   }
-  if ((h === 'imei_1' || h === 'imei_2') && _stockSearchQ) return _stockHighlight(c);
+  if ((h === 'brand' || h === 'model' || h === 'customer name') && _stockSearchQ) return _stockHighlight(c);
   return _esc(c);
 }
 
@@ -833,12 +874,18 @@ function toggleStockMonth(month) {
 }
 
 function toggleStockAllDevices() {
-  const sets =
-    _stockFilter === 'available' ? [ [ _stockCollapsedD, _stockDeviceNames ], [ _stockCollapsedB, _stockBrandKeys ],
-                                     [ _stockCollapsedMod, _stockModelKeys ], [ _stockCollapsedSpec, _stockSpecKeys ] ]
-  : _stockFilter === 'undelivered' ? [ [ _stockCollapsedUM, _stockUModelKeys ], [ _stockCollapsedUS, _stockUSpecKeys ] ]
-  : _stockFilter === 'sold' ? [ [ _stockCollapsedM, _stockMonthKeys ] ]
-  : [];
+  const sections = _stockFilter === 'all' ? _STOCK_ALL_SECTIONS : [_stockFilter];
+  const sets = [];
+  sections.forEach(section => {
+    if (section === 'available') {
+      sets.push([ _stockCollapsedD, _stockDeviceNames ], [ _stockCollapsedB, _stockBrandKeys ],
+                [ _stockCollapsedMod, _stockModelKeys ], [ _stockCollapsedSpec, _stockSpecKeys ]);
+    } else if (section === 'undelivered') {
+      sets.push([ _stockCollapsedUM, _stockUModelKeys ], [ _stockCollapsedUS, _stockUSpecKeys ]);
+    } else if (section === 'sold') {
+      sets.push([ _stockCollapsedM, _stockMonthKeys ]);
+    }
+  });
   let any = false;
   sets.forEach(([store, keys]) => keys.forEach(k => { if (store[k]) any = true; }));
   sets.forEach(([store, keys]) => keys.forEach(k => { store[k] = !any; }));
@@ -1089,38 +1136,6 @@ function buildSoldRows(data, headers) {
   return html.join('');
 }
 
-// Cost Sheet: one row per Device + Model + Specs holding the HIGHEST cost
-// seen, for units carrying BOTH an order date and a selling date. The dearest
-// price is the one you quote from; an average would hide the outlier.
-function buildCostSheet(rows, headers) {
-  const iOf = n => n === 'Paid By' ? _paidByCol(headers) : _colIndex(headers, n);
-  const dIdx = iOf('Device'), mIdx = iOf('Model'), sIdx = iOf('Specs'), cIdx = iOf('Cost Price');
-  const oIdx = iOf('Order Date'), vIdx = iOf('Selling Date');
-  const has = (r, i) => i >= 0 && r[i] != null && String(r[i]).trim() !== '';
-  const text = (r, i, empty) => String(r[i] == null ? '' : r[i]).trim() || empty;
-
-  const out = [];
-  const byKey = {};
-  rows.forEach(r => {
-    if (!has(r, oIdx) || !has(r, vIdx)) return;
-    const d = text(r, dIdx, '(no device)');
-    const m = text(r, mIdx, '(no model)');
-    const s = text(r, sIdx, '(no specs)');
-    const key = d + '\u0001' + m + '\u0001' + s;
-    const n = parseFloat(r[cIdx]);
-    let row = byKey[key];
-    if (!row) {
-      row = [d, m, s, isNaN(n) ? null : n];
-      byKey[key] = row;
-      out.push(row);
-    } else if (!isNaN(n) && (row[3] === null || n > row[3])) {
-      row[3] = n;
-    }
-  });
-  return out.sort((a, b) =>
-    a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]) || a[2].localeCompare(b[2]));
-}
-
 // Undelivered: Model > Specs. Each level collapses to its name, its unit count
 // and the summed Cost Price underneath it — same shape as the Available tree,
 // one level shallower and with Order Date / Marketplace / Paid By as data.
@@ -1207,6 +1222,78 @@ function _availFilter(headers) {
   };
 }
 
+function _stockRowsForSection(section, searchRows, headers) {
+  const cols = _STOCK_DISPLAY[section].cols;
+  const idx = cols.map(n => n === 'Paid By' ? _paidByCol(headers) : _colIndex(headers, n));
+  const sIdx = _colIndex(headers, 'Selling Date');
+  const oIdx = _colIndex(headers, 'Order Date');
+  const dIdx = _colIndex(headers, 'Delivery Date');
+  const isSold = r => sIdx >= 0 && r[sIdx] != null && String(r[sIdx]).trim() !== '';
+  const isUndelivered = r => {
+    const hasOrder = oIdx >= 0 && r[oIdx] != null && String(r[oIdx]).trim() !== '';
+    const hasDelivery = dIdx >= 0 && r[dIdx] != null && String(r[dIdx]).trim() !== '';
+    return hasOrder && !hasDelivery;
+  };
+  const data = section === 'available' ? searchRows.filter(_availFilter(headers))
+    : section === 'sold' ? searchRows.filter(isSold)
+    : searchRows.filter(isUndelivered);
+  const descSet = _STOCK_SORT_DESC[section] || {};
+  return data.slice().sort((a, b) => {
+    for (let i = 0; i < idx.length; i++) {
+      const ci = idx[i];
+      const desc = !!descSet[cols[i]];
+      const va = _sortVal(a[ci], headers[ci]);
+      const vb = _sortVal(b[ci], headers[ci]);
+      if (va < vb) return desc ? 1 : -1;
+      if (va > vb) return desc ? -1 : 1;
+    }
+    return 0;
+  });
+}
+
+function _stockSectionHasCollapsed(section) {
+  if (section === 'available') {
+    return _stockDeviceNames.some(k => _stockCollapsedD[k]) ||
+      _stockBrandKeys.some(k => _stockCollapsedB[k]) ||
+      _stockModelKeys.some(k => _stockCollapsedMod[k]) ||
+      _stockSpecKeys.some(k => _stockCollapsedSpec[k]);
+  }
+  if (section === 'undelivered') {
+    return _stockUModelKeys.some(k => _stockCollapsedUM[k]) ||
+      _stockUSpecKeys.some(k => _stockCollapsedUS[k]);
+  }
+  return _stockMonthKeys.some(k => _stockCollapsedM[k]);
+}
+
+function _stockHeaderClass(section, h) {
+  let cls = '';
+  if (section === 'available') {
+    if (h === 'Device' || h === 'Brand' || h === 'Model')
+      cls = 'stock-wide-' + (h === 'Device' ? 'device' : h === 'Brand' ? 'brand' : 'model');
+    else if (h === 'Specs' || h === 'IMEI_1' || h === 'IMEI_2' || h === 'Activation Date' || h === 'Cost Price')
+      cls = 'stock-compact';
+  }
+  if (_stockAmtCellClass(h)) cls = (cls ? cls + ' ' : '') + 'st-amt-cell';
+  return cls;
+}
+
+function _stockTableHtml(section, data, headers) {
+  const cols = _STOCK_DISPLAY[section].cols;
+  const tbody = section === 'available' ? buildAvailableRows(data, headers)
+    : section === 'undelivered' ? buildUndeliveredRows(data, headers)
+    : buildSoldRows(data, headers);
+  const showActions = _stockCanEdit && (section === 'available' || section === 'undelivered');
+  const displayCols = showActions ? cols.concat(['Action']) : cols;
+  const tableCls = 'emi-table' + (section === 'sold' ? ' stock-table' : '') +
+    (section === 'available' ? ' stock-avail-table' : '') +
+    (section === 'undelivered' ? ' stock-undelivered-table' : '');
+  return `<div class="stock-table-scroll"><table class="${tableCls}">
+    <thead><tr>${displayCols.map(h => {
+      const cls = _stockHeaderClass(section, h);
+      return '<th' + (cls ? ' class="' + cls + '"' : '') + '>' + _esc(h) + '</th>';
+    }).join('')}</tr></thead><tbody>${tbody}</tbody></table></div>`;
+}
+
 function renderStock() {
   const el = $('stock-results');
   if (!el) return;
@@ -1220,147 +1307,115 @@ function renderStock() {
   _stockRowMap = new Map();
   rows.forEach((r, i) => _stockRowMap.set(r, i));
 
-  // IMEI search: match the query against IMEI_1 or IMEI_2 on every pill.
+  // Search: match Brand, Model, IMEIs or Customer Name on every filter/pill/section.
   const qRaw = (($('stock-search') ? $('stock-search').value : '') || '').trim();
   const q = qRaw.toLowerCase();
   _stockSearchActive = !!q;
   _stockSearchQ = q;
-  const i1Idx = _colIndex(headers, 'IMEI_1');
-  const i2Idx = _colIndex(headers, 'IMEI_2');
-  const searchRows = q ? rows.filter(r => {
-    const i1 = i1Idx >= 0 ? String(r[i1Idx] == null ? '' : r[i1Idx]) : '';
-    const i2 = i2Idx >= 0 ? String(r[i2Idx] == null ? '' : r[i2Idx]) : '';
-    return i1.toLowerCase().includes(q) || i2.toLowerCase().includes(q);
-  }) : rows;
+  const searchFieldIdx = ['Brand', 'Model', 'IMEI_1', 'IMEI_2', 'Customer Name'].map(n => _colIndex(headers, n));
+  const searchRows = q ? rows.filter(r => searchFieldIdx.some(ci =>
+    ci >= 0 && String(r[ci] == null ? '' : r[ci]).toLowerCase().includes(q))) : rows;
 
-  let cols = headers;
-  let data = searchRows;
-  let grouped = false;
+  const searchChip = q
+    ? `<button type="button" class="stock-search-chip" onclick="clearStockSearch()" title="Clear search">🔍 ${_esc(qRaw)} ×</button>`
+    : '';
+  const noMatch = view => `<div class="stock-results-meta">0 of ${rows.length} rows${searchChip}</div>
+    <div class="stock-no-match">
+      <div class="stock-no-match-icon">🔍</div>
+      <div class="stock-no-match-title">No Brand, Model, IMEI or customer name matches “${_esc(qRaw)}”${view ? ' in ' + _esc(view) : ''}</div>
+      <div class="stock-no-match-sub">Try another Brand, Model, IMEI or customer name.</div>
+      <button class="btn btn-sm" onclick="clearStockSearch()">Clear search</button>
+    </div>`;
+  const collapseBtn = section => (!_stockSearchActive && (section === 'all' || _STOCK_ALL_SECTIONS.indexOf(section) !== -1))
+    ? ' <button class="btn btn-sm" onclick="toggleStockAllDevices()" style="margin-left:8px">' +
+      (_stockSectionHasCollapsed(section) ? 'Expand all' : 'Collapse all') + '</button>'
+    : '';
 
-  if (_STOCK_FILTERS.indexOf(_stockFilter) !== -1) {
-    const cfg = _STOCK_DISPLAY[_stockFilter];
-    cols = cfg.cols;
-    if (_stockFilter === 'costsheet') {
-      // Flat roll-up: filter + collapse happen inside the builder.
-      data = buildCostSheet(searchRows, headers);
-    } else if (_stockFilter === 'activated') {
-      // Activated but not yet sold: has a real activation date and an empty
-      // Selling Date. Flat table, newest activation first.
-      const aIdx = _stockActivationDateIndex(headers);
-      const sIdx = _colIndex(headers, 'Selling Date');
-      // Build each row in pill column order, the same shape the flat renderer
-      // expects from buildCostSheet — raw sheet rows are not in this order.
-      const colIdx = [
-        aIdx,
-        _colIndex(headers, 'Model'),
-        _colIndex(headers, 'Specs'),
-        _colIndex(headers, 'IMEI_1'),
-        _colIndex(headers, 'IMEI_2'),
-      ];
-      data = searchRows.filter(r => {
-        const hasActivation = aIdx >= 0 && _stockHasActivationDate(r[aIdx]);
-        const sold = sIdx >= 0 && r[sIdx] != null && String(r[sIdx]).trim() !== '';
-        return hasActivation && !sold;
-      }).map(r => colIdx.map(ci => ci >= 0 ? r[ci] : ''));
-      data.sort((a, b) => {
-        const da = parseSheetDate(a[0]);
-        const db = parseSheetDate(b[0]);
-        return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
-      });
-    } else {
-      const idx = cols.map(n => n === 'Paid By' ? _paidByCol(headers) : _colIndex(headers, n));
-      const sIdx = _colIndex(headers, 'Selling Date');
-      const oIdx = _colIndex(headers, 'Order Date');
-      const dIdx = _colIndex(headers, 'Delivery Date');
-      const isSold = r => sIdx >= 0 && r[sIdx] != null && String(r[sIdx]).trim() !== '';
-      const isUndelivered = r => {
-        const hasOrder = oIdx >= 0 && r[oIdx] != null && String(r[oIdx]).trim() !== '';
-        const hasDelivery = dIdx >= 0 && r[dIdx] != null && String(r[dIdx]).trim() !== '';
-        return hasOrder && !hasDelivery;
-      };
-      if (_stockFilter === 'available') data = searchRows.filter(_availFilter(headers));
-      else if (_stockFilter === 'sold') data = searchRows.filter(r => isSold(r));
-      else data = searchRows.filter(isUndelivered);
-      const descSet = _STOCK_SORT_DESC[_stockFilter] || {};
-      data = data.slice().sort((a, b) => {
-        for (let i = 0; i < idx.length; i++) {
-          const ci = idx[i];
-          const desc = !!descSet[cols[i]];
-          const va = _sortVal(a[ci], headers[ci]);
-          const vb = _sortVal(b[ci], headers[ci]);
-          if (va < vb) return desc ? 1 : -1;
-          if (va > vb) return desc ? -1 : 1;
-        }
-        return 0;
-      });
-      grouped = true;
-    }
-  }
+  // Activated is a filter, not a pill: it hides the pill strip and shows the
+  // existing flat Activated table (activation date + Model/Specs/IMEIs).
+  if (_stockMode === 'activated') {
+    const cols = _STOCK_DISPLAY.activated.cols;
+    const aIdx = _stockActivationDateIndex(headers);
+    const sIdx = _colIndex(headers, 'Selling Date');
+    const colIdx = [
+      aIdx,
+      _colIndex(headers, 'Model'),
+      _colIndex(headers, 'Specs'),
+      _colIndex(headers, 'IMEI_1'),
+      _colIndex(headers, 'IMEI_2'),
+    ];
+    const data = searchRows.filter(r => {
+      const hasActivation = aIdx >= 0 && _stockHasActivationDate(r[aIdx]);
+      const sold = sIdx >= 0 && r[sIdx] != null && String(r[sIdx]).trim() !== '';
+      return hasActivation && !sold;
+    }).map(r => colIdx.map(ci => ci >= 0 ? r[ci] : ''));
+    data.sort((a, b) => {
+      const da = parseSheetDate(a[0]);
+      const db = parseSheetDate(b[0]);
+      return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
+    });
 
-  // Search with no rows in the current view gets a real explanation instead of
-  // an empty table. The search chip stays visible so the query is never lost.
-  if (q && !data.length) {
-    const view = { available:'Available', activated:'Activated', costsheet:'Cost Sheet', sold:'Sold',
-      undelivered:'Undelivered' }[_stockFilter] || 'this view';
-    el.innerHTML = `<div class="stock-results-meta">0 of ${rows.length} rows<button type="button" class="stock-search-chip" onclick="clearStockSearch()" title="Clear search">🔍 ${_esc(qRaw)} ✕</button></div>
-      <div class="stock-no-match">
-        <div class="stock-no-match-icon">🔍</div>
-        <div class="stock-no-match-title">No IMEI matches “${_esc(qRaw)}” in ${_esc(view)}</div>
-        <div class="stock-no-match-sub">Try another IMEI or switch to a different tab.</div>
-        <button class="btn btn-sm" onclick="clearStockSearch()">Clear search</button>
+    if (q && !data.length) { el.innerHTML = noMatch('Activated'); return; }
+    const tbody = data.map(r => '<tr>' + r.map((c, i) => '<td' +
+      (_stockAmtCellClass(cols[i]) ? ' class="st-amt-cell"' : '') + '>' +
+      _stockCell(c, cols[i]) + '</td>').join('') + '</tr>').join('');
+    el.innerHTML = `<div class="stock-results-meta">${data.length} of ${rows.length} rows${searchChip}</div>
+      <div class="stock-table-scroll">
+        <table class="emi-table stock-activated-table">
+          <thead><tr>${cols.map(h => '<th' + (_stockAmtCellClass(h) ? ' class="st-amt-cell"' : '') + '>' + _esc(h) + '</th>').join('')}</tr></thead>
+          <tbody>${tbody}</tbody>
+        </table>
       </div>`;
     return;
   }
 
-  const tbody = grouped
-    ? (_stockFilter === 'available' ? buildAvailableRows(data, headers)
-      : _stockFilter === 'undelivered' ? buildUndeliveredRows(data, headers)
-      : buildSoldRows(data, headers))
-    : data.map(r => '<tr>' + r.map((c, i) => '<td' + (_stockAmtCellClass(cols[i]) ? ' class="st-amt-cell"' : '') + '>' + _stockCell(c, cols[i]) + '</td>').join('') + '</tr>').join('');
+  // All pill: three collapsible sections in the same style as Revised Date.
+  if (_stockFilter === 'all') {
+    const sections = {};
+    _STOCK_ALL_SECTIONS.forEach(section => {
+      sections[section] = _stockRowsForSection(section, searchRows, headers);
+    });
+    const total = _STOCK_ALL_SECTIONS.reduce((n, section) => n + sections[section].length, 0);
+    if (q && !total) { el.innerHTML = noMatch(''); return; }
 
-  let anyCollapsed = false;
-  if (grouped) {
-    anyCollapsed =
-      _stockFilter === 'available'
-        ? _stockDeviceNames.some(d => _stockCollapsedD[d]) ||
-          _stockBrandKeys.some(k => _stockCollapsedB[k]) ||
-          _stockModelKeys.some(k => _stockCollapsedMod[k]) ||
-          _stockSpecKeys.some(k => _stockCollapsedSpec[k])
-      : _stockFilter === 'undelivered'
-        ? _stockUModelKeys.some(k => _stockCollapsedUM[k]) ||
-          _stockUSpecKeys.some(k => _stockCollapsedUS[k])
-      : _stockMonthKeys.some(k => _stockCollapsedM[k]);
+    // All three builders run in order so their collapse-key lists stay aligned.
+    const tables = {};
+    _STOCK_ALL_SECTIONS.forEach(section => {
+      tables[section] = _stockTableHtml(section, sections[section], headers);
+    });
+    const anyCollapsed = _STOCK_ALL_SECTIONS.some(_stockSectionHasCollapsed);
+    const allBtn = !_stockSearchActive
+      ? ' <button class="btn btn-sm" onclick="toggleStockAllDevices()" style="margin-left:8px">' +
+        (anyCollapsed ? 'Expand all' : 'Collapse all') + '</button>'
+      : '';
+    const sectionHtml = section => {
+      const meta = _STOCK_SECTION_META[section];
+      const items = sections[section];
+      const collapsed = !!_stockCollapsedSections[section];
+      return `<div class="card" style="margin-bottom:0.5rem;padding:0;overflow:hidden">
+        <div onclick="window.__stockSectionToggle('${section}')" style="display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;background:${meta.bg};user-select:none">
+          <span style="font-size:14px">${collapsed ? '▶' : '▼'}</span>
+          <span style="font-size:12px;font-weight:600;color:${meta.color}">${meta.icon} ${meta.label}</span>
+          <span style="font-size:11px;color:#888;margin-left:auto">${items.length}</span>
+        </div>
+        ${collapsed ? '' : `<div style="padding:6px">${items.length ? tables[section] : '<div class="emi-col-empty">No stock in this section.</div>'}</div>`}
+      </div>`;
+    };
+    el.innerHTML = `<div class="stock-results-meta">${total} of ${rows.length} rows${searchChip}${allBtn}</div>`
+      + _STOCK_ALL_SECTIONS.map(sectionHtml).join('');
+    return;
   }
-  // Groups are force-expanded while searching, so the collapse toggle would
-  // have no visible effect — hide it until the search box is cleared.
-  const collapseBtn = (grouped && !_stockSearchActive)
-    ? ' <button class="btn btn-sm" onclick="toggleStockAllDevices()" style="margin-left:8px">' + (anyCollapsed ? 'Expand all' : 'Collapse all') + '</button>'
-    : '';
 
-  // The Action column is admin-only and exists only on the two pills that carry
-  // row buttons. Appended after sorting so it never participates in the sort.
-  const showActions = _stockCanEdit &&
-    (_stockFilter === 'available' || _stockFilter === 'undelivered');
-  const displayCols = showActions ? cols.concat(['Action']) : cols;
-
-  const searchChip = q
-    ? `<button type="button" class="stock-search-chip" onclick="clearStockSearch()" title="Clear search">🔍 ${_esc(qRaw)} ✕</button>`
-    : '';
-  el.innerHTML = `<div class="stock-results-meta">${data.length} of ${rows.length} rows${searchChip}${collapseBtn}</div>
-    <div class="stock-table-scroll">
-      <table class="emi-table${_stockFilter === 'sold' ? ' stock-table' : ''}${_stockFilter === 'available' ? ' stock-avail-table' : ''}${_stockFilter === 'activated' ? ' stock-activated-table' : ''}">
-        <thead><tr>${displayCols.map(h => {
-          let cls = '';
-          if (_stockFilter === 'available') {
-            if (h === 'Device' || h === 'Brand' || h === 'Model')
-              cls = 'stock-wide-' + (h === 'Device' ? 'device' : h === 'Brand' ? 'brand' : 'model');
-            else if (h === 'Specs' || h === 'IMEI_1' || h === 'IMEI_2' || h === 'Activation Date' || h === 'Cost Price')
-              cls = 'stock-compact';
-          }
-          if (_stockAmtCellClass(h)) cls = (cls ? cls + ' ' : '') + 'st-amt-cell';
-          return '<th' + (cls ? ' class="' + cls + '"' : '') + '>' + _esc(h) + '</th>';
-        }).join('')}</tr></thead>
-        <tbody>${tbody}</tbody>
-      </table>
-    </div>`;
+  // Available / Sold / Undelivered pill: one grouped table, same builder as the
+  // matching section in the All pill.
+  const section = _stockFilter;
+  const data = _stockRowsForSection(section, searchRows, headers);
+  if (q && !data.length) { el.innerHTML = noMatch(_STOCK_SECTION_META[section].label); return; }
+  if (!data.length) {
+    el.innerHTML = `<div class="stock-results-meta">0 of ${rows.length} rows${searchChip}</div>
+      <div class="emi-col-empty">No stock in this section.</div>`;
+    return;
+  }
+  el.innerHTML = `<div class="stock-results-meta">${data.length} of ${rows.length} rows${searchChip}${collapseBtn(section)}</div>
+    ${_stockTableHtml(section, data, headers)}`;
 }

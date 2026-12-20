@@ -74,7 +74,6 @@
 
     <!-- ── NEW LOAN ──────────────────────────────────────────────────── -->
     <div class="page" id="page-new-loan">
-      <div style="font-size:15px;font-weight:500;margin-bottom:1rem">New loan application</div>
       <div class="new-loan-layout">
 
         <!-- LEFT: form -->
@@ -349,9 +348,6 @@
 
     <!-- ── APPROVALS (admin) ─────────────────────────────────────────── -->
     <div class="page" id="page-approvals">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
-        <span style="font-size:15px;font-weight:500">Pending approvals</span>
-      </div>
       <div class="emi-search-wrap">
         <span class="emi-search-icon">🔍</span>
         <input type="text" id="appr-search" placeholder="Search Loan ID or customer…" oninput="renderApprovals(this.value)">
@@ -393,13 +389,11 @@
 
     <!-- ── MY SUBMISSIONS ─────────────────────────────────────────────── -->
     <div class="page" id="page-my-subs">
-      <div style="font-size:15px;font-weight:500;margin-bottom:1rem">My submissions</div>
       <div id="my-subs-list"></div>
     </div>
 
     <!-- ── EMI MESSAGES (admin only) ─────────────────────────────────── -->
     <div class="page" id="page-emi-msgs">
-      <div style="font-size:15px;font-weight:500;margin-bottom:1rem">EMI Messages</div>
       <div class="card" style="margin-bottom:0.75rem">
         <div class="fg fg-2">
           <div><label>From <span id="emsg-from-label" style="font-size:12px;color:#666"></span></label><input type="date" id="emsg-from"></div>
@@ -418,22 +412,23 @@
 
     <!-- ── STOCK (admin) ─────────────────────────────────────────────── -->
     <div class="page" id="page-stock">
-      <div style="font-size:15px;font-weight:500;margin-bottom:0.75rem">Stock</div>
-      <div style="display:flex;gap:8px;align-items:center;margin-bottom:1rem">
+      <div class="ov-row1" id="stock-filters">
+        <button class="pill-toggle" id="stock-filter-all" onclick="setStockMode('all')" style="font-size:11px;padding:4px 10px;border-radius:12px;border:1px solid #534AB7;background:#534AB7;color:#fff;cursor:pointer;white-space:nowrap">All</button>
+        <button class="pill-toggle" id="stock-filter-activated" onclick="setStockMode('activated')" style="font-size:11px;padding:4px 10px;border-radius:12px;border:1px solid #D4A017;background:none;color:#D4A017;cursor:pointer;white-space:nowrap">Activated</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin:0.75rem 0 1rem">
         <div class="emi-search-wrap" style="flex:1;margin-bottom:0">
           <span class="emi-search-icon">🔍</span>
-          <input type="text" id="stock-search" placeholder="Search IMEI_1 or IMEI_2…" oninput="onStockSearchInput(this.value)">
+          <input type="text" id="stock-search" placeholder="Search Brand, Model, IMEI, customer name…" oninput="onStockSearchInput(this.value)">
         </div>
         <button class="btn btn-clear" onclick="clearStockSearch()" title="Clear search">Clear</button>
       </div>
       <div class="stock-tabs" id="stock-pills">
-          <button class="stock-tab active" data-f="available" onclick="setStockFilter('available')">Available</button>
-          <button class="stock-tab" data-f="activated" onclick="setStockFilter('activated')">Activated</button>
-          <button class="stock-tab" data-f="costsheet" onclick="setStockFilter('costsheet')">Cost Sheet</button>
-          <button class="stock-tab" data-f="sold" onclick="setStockFilter('sold')">Sold</button>
+        <button class="stock-tab" data-f="all" onclick="setStockFilter('all')">All</button>
+        <button class="stock-tab active" data-f="available" onclick="setStockFilter('available')">Available</button>
+        <button class="stock-tab" data-f="sold" onclick="setStockFilter('sold')">Sold</button>
         <button class="stock-tab" data-f="undelivered" onclick="setStockFilter('undelivered')">Undelivered</button>
       </div>
-      <div class="stock-legend"><span class="stock-legend-swatch" aria-hidden="true"></span>Amber row = activation date filled — unit may be sold but not recorded</div>
       <div id="stock-results"></div>
       <button class="stock-fab" id="stock-fab" onclick="openStockOrderModal()" title="Log new order" aria-label="Log new order">+</button>
     </div>

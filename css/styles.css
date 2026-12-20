@@ -429,6 +429,14 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
   border: 1px solid #d8d5ea;
 }
 
+/* The Undelivered section of the All pill keeps the same boxed group cells as
+   its old standalone view. */
+.emi-table.stock-undelivered-table tbody td.st-model-cell,
+.emi-table.stock-undelivered-table tbody td.st-spec-cell {
+  border: 1px solid #c9c5e6;
+  background: #faf9ff;
+}
+
 /* Stage action column (Sell / Deliver / Check activation) — admin only, so it
    never steals width from the product columns on a read-only stock tab. The
    buttons must stay on ONE line: wrapping them stacked the row into three
